@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next.js Test Writer"
+  short_description: "Next.js business logic unit tests (happy & edge cases)"
+  default_prompt: "Use this skill to craft unit tests for future Next.js business logic, covering happy flow and edge cases."

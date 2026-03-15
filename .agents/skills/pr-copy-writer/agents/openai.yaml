@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR Copy Writer"
+  short_description: "Craft PR descriptions and concise, conventional commit messages."
+  default_prompt: "Use this skill to draft PR descriptions and commit messages with summaries, changes, and testing notes."
