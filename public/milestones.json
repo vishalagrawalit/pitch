@@ -1,10 +1,10 @@
 {
-  "idea_locked": false,
+  "idea_locked": true,
   "first_screen": false,
   "features_added": false,
   "deployed": false,
   "shared": false,
   "_state": {
-    "guardrail_mode": "default"
+    "guardrail_mode": "advanced"
   }
 }
