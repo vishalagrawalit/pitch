@@ -2,9 +2,11 @@
   "name": "pitch",
   "version": "1.0.0",
   "description": "SaaS for pitching the automation of landing page pitching",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint"
   },
   "repository": {
     "type": "git",
@@ -13,9 +15,34 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
   "bugs": {
     "url": "https://github.com/vishalagrawalit/pitch/issues"
   },
-  "homepage": "https://github.com/vishalagrawalit/pitch#readme"
+  "homepage": "https://github.com/vishalagrawalit/pitch#readme",
+  "dependencies": {
+    "@heroui/react": "^2.8.10",
+    "@heroui/theme": "^2.4.26",
+    "@supabase/ssr": "^0.9.0",
+    "@supabase/supabase-js": "^2.99.1",
+    "@tailwindcss/postcss": "^4.2.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.36.0",
+    "lucide-react": "^0.577.0",
+    "next": "^16.1.6",
+    "postcss": "^8.5.8",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "recharts": "^3.8.0",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.5.0",
+    "tailwindcss": "^4.2.1",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "eslint": "^9.39.4",
+    "eslint-config-next": "^16.1.6"
+  }
 }
