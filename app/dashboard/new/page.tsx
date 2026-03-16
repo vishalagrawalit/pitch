@@ -9,6 +9,7 @@ import { PitchTemplateCard } from "@/components/pitch-template-card";
 import { SetupWarning } from "@/components/setup-warning";
 import { pitchTemplates } from "@/lib/pitch-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { invokeWithAuth } from "@/lib/supabase/invoke";
 import { slugify } from "@/lib/utils";
 
 function NewPitchContent() {
@@ -38,8 +39,9 @@ function NewPitchContent() {
     const activeClient = client;
 
     startTransition(async () => {
-      const scrapeResult = await activeClient.functions.invoke("firecrawl-scrape", {
-        body: { url: website, options: { formats: ["markdown", "html"] } },
+      const scrapeResult = await invokeWithAuth(activeClient, "firecrawl-scrape", {
+        url: website,
+        options: { formats: ["markdown", "html"] },
       });
 
       if (scrapeResult.error) {
@@ -47,13 +49,12 @@ function NewPitchContent() {
         return;
       }
 
-      setScrapedContent(scrapeResult.data ?? null);
+      const scrapePayload = (scrapeResult.data as Record<string, unknown> | null) ?? null;
+      setScrapedContent(scrapePayload);
 
-      const processResult = await activeClient.functions.invoke("process-content", {
-        body: {
-          scrapedContent: scrapeResult.data,
-          brandColors,
-        },
+      const processResult = await invokeWithAuth(activeClient, "process-content", {
+        scrapedContent: scrapePayload,
+        brandColors,
       });
 
       if (processResult.error) {
@@ -61,12 +62,19 @@ function NewPitchContent() {
         return;
       }
 
-      setProcessedSchema(processResult.data?.schema ?? processResult.data ?? null);
-      if (Array.isArray(processResult.data?.brandColors)) {
-        setBrandColors(processResult.data.brandColors);
+      const processPayload =
+        (processResult.data as {
+          schema?: Record<string, unknown> | null;
+          brandColors?: string[];
+          recommendedTemplate?: (typeof pitchTemplates)[number]["id"];
+        } | null) ?? null;
+
+      setProcessedSchema(processPayload?.schema ?? (processPayload as Record<string, unknown> | null) ?? null);
+      if (Array.isArray(processPayload?.brandColors)) {
+        setBrandColors(processPayload.brandColors);
       }
-      if (processResult.data?.recommendedTemplate) {
-        setSelectedTemplate(processResult.data.recommendedTemplate);
+      if (processPayload?.recommendedTemplate) {
+        setSelectedTemplate(processPayload.recommendedTemplate);
       }
 
       setStep(3);

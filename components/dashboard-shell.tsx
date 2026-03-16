@@ -9,13 +9,23 @@ import {
   Chip,
   Spinner,
 } from "@heroui/react";
-import { BarChart3, LayoutDashboard, LogOut, Menu, Search, Settings, Sparkles } from "lucide-react";
+import {
+  BarChart3,
+  FlaskConical,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  Sparkles,
+} from "lucide-react";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/lab", label: "Function Lab", icon: FlaskConical },
   { href: "/dashboard/leads", label: "Find Leads", icon: Search },
   { href: "/dashboard/previews", label: "My Pitches", icon: Sparkles },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },

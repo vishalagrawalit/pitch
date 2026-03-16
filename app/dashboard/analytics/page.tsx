@@ -1,12 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardBody } from "@heroui/react";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, PieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
 
+import { DevicesChart, ViewsChart } from "@/components/analytics-charts";
 import { SetupWarning } from "@/components/setup-warning";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+const DynamicViewsChart = dynamic(
+  () => Promise.resolve(ViewsChart),
+  { ssr: false },
+);
+const DynamicDevicesChart = dynamic(
+  () => Promise.resolve(DevicesChart),
+  { ssr: false },
+);
 
 type VisitRow = {
   visited_at: string;
@@ -19,11 +29,6 @@ type VisitRow = {
 export default function AnalyticsPage() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [visits, setVisits] = useState<VisitRow[]>([]);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const client = supabase!;
@@ -74,22 +79,7 @@ export default function AnalyticsPage() {
               </h1>
             </div>
             <div className="h-80">
-              {mounted ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={lineData}>
-                    <defs>
-                      <linearGradient id="views" x1="0" x2="0" y1="0" y2="1">
-                        <stop offset="0%" stopColor="#7c3aed" stopOpacity={0.8} />
-                        <stop offset="100%" stopColor="#7c3aed" stopOpacity={0.05} />
-                      </linearGradient>
-                    </defs>
-                    <XAxis dataKey="date" />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip />
-                    <Area type="monotone" dataKey="views" stroke="#7c3aed" fill="url(#views)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              ) : null}
+              <DynamicViewsChart data={lineData} />
             </div>
           </CardBody>
         </Card>
@@ -103,27 +93,7 @@ export default function AnalyticsPage() {
               </h2>
             </div>
             <div className="h-80">
-              {mounted ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={deviceCounts} dataKey="value" nameKey="name" innerRadius={65} outerRadius={95}>
-                      {deviceCounts.map((entry) => (
-                        <Cell
-                          key={entry.name}
-                          fill={
-                            {
-                              desktop: "#7c3aed",
-                              tablet: "#f97316",
-                              mobile: "#14b8a6",
-                            }[entry.name] ?? "#a78bfa"
-                          }
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : null}
+              <DynamicDevicesChart data={deviceCounts} />
             </div>
           </CardBody>
         </Card>

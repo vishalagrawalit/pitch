@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { SetupWarning } from "@/components/setup-warning";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { invokeWithAuth } from "@/lib/supabase/invoke";
 
 type LeadResult = {
   name: string;
@@ -60,8 +61,9 @@ export default function LeadsPage() {
     }
 
     startTransition(async () => {
-      const { data, error } = await client.functions.invoke("serpapi-places", {
-        body: { query: deferredQuery, maxResults: 12 },
+      const { data, error } = await invokeWithAuth(client, "serpapi-places", {
+        query: deferredQuery,
+        maxResults: 12,
       });
 
       if (error) {
@@ -69,7 +71,8 @@ export default function LeadsPage() {
         return;
       }
 
-      setResults((data?.results as LeadResult[]) ?? []);
+      const payload = (data as { results?: LeadResult[] } | null) ?? null;
+      setResults(payload?.results ?? []);
     });
   }
 
