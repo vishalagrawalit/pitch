@@ -1,227 +1,327 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
-import Link from "next/link";
-import { Button, Card, CardBody, Chip, Input, Spinner, Tab, Tabs } from "@heroui/react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import {
+  Button,
+  Card,
+  CardBody,
+  Chip,
+  Input,
+  Skeleton,
+  Tab,
+  Tabs,
+} from "@heroui/react";
 import { toast } from "sonner";
 
+import { searchLeads } from "@/lib/api/serpapi";
+import type { SavedLead, SerpAPILead } from "@/lib/leads";
 import { SetupWarning } from "@/components/setup-warning";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { invokeWithAuth } from "@/lib/supabase/invoke";
+import { LeadCard } from "@/components/leads/LeadCard";
+import { SavedLeadsList } from "@/components/leads/SavedLeadsList";
+import { useLeads } from "@/hooks/useLeads";
 
-type LeadResult = {
-  name: string;
-  website: string | null;
-  phone: string | null;
-  address: string | null;
-  rating: number | null;
-  category: string | null;
-  city: string | null;
+const containerVariants = {
+  hidden: {},
+  visible: {
+    transition: {
+      staggerChildren: 0.08,
+      delayChildren: 0.1,
+    },
+  },
 };
 
-type StoredLead = {
-  id: string;
-  business_name: string;
-  website_url: string | null;
-  city: string | null;
-  category: string | null;
-  status: string;
+const itemVariants = {
+  hidden: { opacity: 0, y: 24, scale: 0.98 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      type: "spring" as const,
+      stiffness: 260,
+      damping: 20,
+    },
+  },
 };
 
 export default function LeadsPage() {
-  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+  const router = useRouter();
   const [tab, setTab] = useState("search");
   const [query, setQuery] = useState("");
-  const deferredQuery = useDeferredValue(query);
-  const [results, setResults] = useState<LeadResult[]>([]);
-  const [savedLeads, setSavedLeads] = useState<StoredLead[]>([]);
-  const [isPending, startTransition] = useTransition();
+  const [searchResults, setSearchResults] = useState<SerpAPILead[]>([]);
+  const [savedUrls, setSavedUrls] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isSearching, startSearch] = useTransition();
+  const [isCreatingPitch, startCreatePitch] = useTransition();
+  const {
+    savedLeads,
+    isLoading,
+    filterOptions,
+    filters,
+    setFilters,
+    sort,
+    setSort,
+    checkExistingLeads,
+    saveLead,
+    saveAllLeads,
+    deleteLeads,
+    updateLeadStatus,
+    isSaving,
+    isDeleting,
+  } = useLeads();
 
-  async function loadSavedLeads() {
-    const client = supabase!;
-    if (!client) return;
-    const { data, error } = await client
-      .from("leads")
-      .select("id, business_name, website_url, city, category, status")
-      .order("created_at", { ascending: false });
+  const selectedLeads = useMemo(
+    () => savedLeads.filter((lead) => selectedIds.includes(lead.id)),
+    [savedLeads, selectedIds],
+  );
 
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-
-    setSavedLeads((data as StoredLead[]) ?? []);
+  function toggleLeadSelection(leadId: string, selected: boolean) {
+    setSelectedIds((current) =>
+      selected ? [...new Set([...current, leadId])] : current.filter((id) => id !== leadId),
+    );
   }
 
-  async function searchLeads() {
-    const client = supabase!;
-    if (!client) {
-      toast.error("add Supabase env values first.");
+  async function runSearch() {
+    if (!query.trim()) {
+      toast.error("type a business + location first");
       return;
     }
 
-    startTransition(async () => {
-      const { data, error } = await invokeWithAuth(client, "serpapi-places", {
-        query: deferredQuery,
-        maxResults: 12,
-      });
-
-      if (error) {
-        toast.error(error.message);
+    startSearch(async () => {
+      const response = await searchLeads(query.trim(), 20);
+      if (!response.success) {
+        toast.error(response.error ?? "failed to search leads");
+        setSearchResults([]);
+        setSavedUrls(new Set());
         return;
       }
 
-      const payload = (data as { results?: LeadResult[] } | null) ?? null;
-      setResults(payload?.results ?? []);
+      const nextResults = response.data ?? [];
+      setSearchResults(nextResults);
+
+      const existing = await checkExistingLeads(
+        nextResults.map((lead) => lead.website_url).filter(Boolean) as string[],
+      );
+      setSavedUrls(existing);
     });
   }
 
-  async function saveLead(lead: LeadResult) {
-    const client = supabase!;
-    if (!client) return;
-
-    const { data: authData } = await client.auth.getUser();
-    if (!authData.user) {
-      toast.error("sign in first.");
-      return;
+  async function handleSaveLead(lead: SerpAPILead) {
+    await saveLead({ lead, sourceQuery: query.trim() });
+    if (lead.website_url) {
+      setSavedUrls((current) => new Set([...current, lead.website_url!]));
     }
-
-    const { error } = await client.from("leads").insert({
-      user_id: authData.user.id,
-      business_name: lead.name,
-      website_url: lead.website,
-      phone: lead.phone,
-      address: lead.address,
-      city: lead.city,
-      category: lead.category,
-      rating: lead.rating,
-      source_query: deferredQuery,
-    } as never);
-
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-
-    toast.success(`${lead.name} saved.`);
-    await loadSavedLeads();
   }
 
-  useEffect(() => {
-    const client = supabase!;
-    if (!client) return;
+  async function handleSaveAll() {
+    const existingUrls = await checkExistingLeads(
+      searchResults.map((lead) => lead.website_url).filter(Boolean) as string[],
+    );
 
-    async function loadInitialLeads() {
-      const { data, error } = await client
-        .from("leads")
-        .select("id, business_name, website_url, city, category, status")
-        .order("created_at", { ascending: false });
+    await saveAllLeads({
+      leads: searchResults,
+      sourceQuery: query.trim(),
+      existingUrls,
+    });
 
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
+    setSavedUrls(
+      new Set([
+        ...existingUrls,
+        ...searchResults.map((lead) => lead.website_url).filter(Boolean),
+      ] as string[]),
+    );
+  }
 
-      setSavedLeads((data as StoredLead[]) ?? []);
+  function routeToPitch(lead: Pick<SavedLead, "id" | "business_name" | "website_url">) {
+    startCreatePitch(async () => {
+      await updateLeadStatus({ leadId: lead.id, status: "pitched" });
+      router.push(
+        `/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`,
+      );
+    });
+  }
+
+  async function handleCreatePitchFromSearch(lead: SerpAPILead) {
+    const existingLead = savedLeads.find(
+      (savedLead) => savedLead.website_url && savedLead.website_url === lead.website_url,
+    );
+
+    if (existingLead) {
+      routeToPitch(existingLead);
+      return;
     }
 
-    void loadInitialLeads();
-  }, [supabase]);
+    const createdLead = await saveLead({
+      lead,
+      sourceQuery: query.trim(),
+    });
+
+    routeToPitch({
+      id: createdLead.id,
+      business_name: createdLead.business_name,
+      website_url: createdLead.website_url,
+    });
+  }
+
+  async function handleDeleteLead(leadId: string) {
+    await deleteLeads([leadId]);
+    setSelectedIds((current) => current.filter((id) => id !== leadId));
+  }
+
+  async function handleDeleteSelected() {
+    await deleteLeads(selectedIds);
+    setSelectedIds([]);
+  }
+
+  function handleCreateSelectedPitches() {
+    const leadWithWebsite = selectedLeads.find((lead) => Boolean(lead.website_url));
+    if (!leadWithWebsite) {
+      toast.error("pick at least one lead with a website");
+      return;
+    }
+
+    if (selectedLeads.length > 1) {
+      toast("starting with the first selected lead");
+    }
+
+    routeToPitch(leadWithWebsite);
+  }
 
   return (
     <div className="space-y-6">
-      <SetupWarning title="Lead search calls your real `serpapi-places` edge function." />
+      <SetupWarning title="Lead discovery uses your real `serpapi-google-maps` edge function and live `leads` table." />
 
-      <div className="glass-panel rounded-[30px] p-6">
-        <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(String(key))} color="primary" variant="underlined">
-          <Tab key="search" title="Search" />
-          <Tab key="saved" title="My Leads" />
-        </Tabs>
-
-        {tab === "search" ? (
-          <div className="mt-6 space-y-6">
-            <div className="flex flex-col gap-3 md:flex-row">
-              <Input
-                value={query}
-                onValueChange={setQuery}
-                placeholder="barbers in amsterdam"
-                variant="bordered"
-                radius="lg"
-              />
-              <Button color="primary" radius="full" isLoading={isPending} onPress={searchLeads}>
-                search leads
-              </Button>
+      <Card className="glass-panel rounded-[32px] border-white/60">
+        <CardBody className="gap-6 p-6">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">
+                lead discovery
+              </p>
+              <h1 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-3xl font-semibold">
+                find local businesses and turn them into pitch-ready leads
+              </h1>
             </div>
-            {isPending ? (
-              <div className="flex min-h-32 items-center justify-center">
-                <Spinner color="primary" />
-              </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {results.map((lead, index) => (
-                  <Card key={`${lead.name}-${index}`} className="glass-panel">
-                    <CardBody className="gap-3 p-5">
-                      <div className="flex items-center justify-between gap-3">
-                        <h3 className="font-[family-name:var(--font-space-grotesk)] text-lg font-semibold">
-                          {lead.name}
-                        </h3>
-                        <Chip size="sm" variant="flat">
-                          {lead.rating ? `${lead.rating} stars` : "unrated"}
-                        </Chip>
-                      </div>
-                      <p className="text-sm text-foreground-600">{lead.address || "no address returned"}</p>
-                      <div className="flex flex-wrap gap-2 text-xs uppercase tracking-[0.25em] text-foreground-400">
-                        <span>{lead.category || "category unknown"}</span>
-                        <span>{lead.city || "city unknown"}</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button size="sm" color="primary" variant="flat" onPress={() => saveLead(lead)}>
-                          save
-                        </Button>
-                        <Button
-                          as={Link}
-                          href={`/dashboard/new?company=${encodeURIComponent(lead.name)}&website=${encodeURIComponent(lead.website ?? "")}`}
-                          size="sm"
-                          variant="light"
-                        >
-                          create pitch
-                        </Button>
-                      </div>
-                    </CardBody>
-                  </Card>
-                ))}
-              </div>
-            )}
+            {tab === "search" && searchResults.length ? (
+              <Button
+                color="primary"
+                radius="full"
+                variant="flat"
+                onPress={handleSaveAll}
+                isLoading={isSaving}
+              >
+                save all
+              </Button>
+            ) : null}
           </div>
-        ) : (
-          <div className="mt-6 grid gap-4">
-            {savedLeads.map((lead) => (
-              <Card key={lead.id} className="glass-panel">
-                <CardBody className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <p className="font-semibold">{lead.business_name}</p>
-                    <p className="text-sm text-foreground-600">{lead.website_url || "no website saved"}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Chip size="sm" variant="flat">
-                      {lead.status}
-                    </Chip>
-                    <Button
-                      as={Link}
-                      href={`/dashboard/new?company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`}
-                      size="sm"
-                      color="primary"
-                      variant="flat"
-                    >
-                      create pitch
-                    </Button>
-                  </div>
-                </CardBody>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
+
+          <Tabs
+            selectedKey={tab}
+            onSelectionChange={(key) => setTab(String(key))}
+            color="primary"
+            variant="underlined"
+          >
+            <Tab key="search" title="search" />
+            <Tab
+              key="saved"
+              title={
+                <div className="flex items-center gap-2">
+                  <span>my leads</span>
+                  <Chip size="sm" variant="flat">
+                    {savedLeads.length}
+                  </Chip>
+                </div>
+              }
+            />
+          </Tabs>
+
+          {tab === "search" ? (
+            <div className="space-y-6">
+              <div className="flex flex-col gap-3 lg:flex-row">
+                <Input
+                  value={query}
+                  onValueChange={setQuery}
+                  placeholder="barbers in zaandam"
+                  variant="bordered"
+                  radius="lg"
+                  aria-label="search local businesses"
+                />
+                <Button
+                  color="primary"
+                  radius="full"
+                  onPress={runSearch}
+                  isLoading={isSearching}
+                >
+                  search
+                </Button>
+              </div>
+
+              {isSearching ? (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {Array.from({ length: 6 }).map((_, index) => (
+                    <Card key={index} className="glass-panel rounded-[28px] border-white/60">
+                      <CardBody className="gap-4 p-5">
+                        <Skeleton className="h-6 w-2/3 rounded-full" />
+                        <Skeleton className="h-4 w-1/2 rounded-full" />
+                        <Skeleton className="h-4 w-full rounded-full" />
+                        <Skeleton className="h-4 w-3/4 rounded-full" />
+                        <Skeleton className="h-10 w-full rounded-full" />
+                      </CardBody>
+                    </Card>
+                  ))}
+                </div>
+              ) : searchResults.length ? (
+                <motion.div
+                  className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                  variants={containerVariants}
+                  initial="hidden"
+                  animate="visible"
+                >
+                  {searchResults.map((lead, index) => (
+                    <motion.div key={`${lead.business_name}-${index}`} variants={itemVariants}>
+                      <LeadCard
+                        lead={lead}
+                        isSaved={Boolean(lead.website_url && savedUrls.has(lead.website_url))}
+                        onSave={() => handleSaveLead(lead)}
+                        onCreatePitch={() => handleCreatePitchFromSearch(lead)}
+                        isSaving={isSaving}
+                        isCreatingPitch={isCreatingPitch}
+                      />
+                    </motion.div>
+                  ))}
+                </motion.div>
+              ) : (
+                <Card className="border border-dashed border-foreground-200 bg-white/55">
+                  <CardBody className="p-8 text-center text-foreground-600">
+                    search a niche + location and we’ll pull back real local leads.
+                  </CardBody>
+                </Card>
+              )}
+            </div>
+          ) : (
+            <SavedLeadsList
+              leads={savedLeads}
+              filters={filters}
+              onFiltersChange={setFilters}
+              sort={sort}
+              onSortChange={setSort}
+              cities={filterOptions.cities}
+              categories={filterOptions.categories}
+              selectedIds={selectedIds}
+              onToggleLead={toggleLeadSelection}
+              onSelectAll={() => setSelectedIds(savedLeads.map((lead) => lead.id))}
+              onDeselectAll={() => setSelectedIds([])}
+              onDeleteSelected={handleDeleteSelected}
+              onCreatePitches={handleCreateSelectedPitches}
+              onDeleteLead={handleDeleteLead}
+              onStatusChange={(leadId, status) => updateLeadStatus({ leadId, status })}
+              isDeleting={isDeleting || isLoading}
+            />
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }

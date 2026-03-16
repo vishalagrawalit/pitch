@@ -1,0 +1,4 @@
+project_id = "pitch"
+
+[functions.serpapi-google-maps]
+verify_jwt = false

@@ -17,6 +17,7 @@ function NewPitchContent() {
   const searchParams = useSearchParams();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [step, setStep] = useState(1);
+  const leadId = searchParams.get("leadId");
   const [company, setCompany] = useState(searchParams.get("company") ?? "");
   const [website, setWebsite] = useState(searchParams.get("website") ?? "");
   const [selectedTemplate, setSelectedTemplate] = useState<(typeof pitchTemplates)[number]["id"]>(
@@ -127,6 +128,17 @@ function NewPitchContent() {
       }
 
       toast.success("pitch created.");
+
+      if (leadId) {
+        await activeClient
+          .from("leads")
+          .update({
+            status: "pitched",
+            preview_id: insertedPreview.id,
+          } as never)
+          .eq("id", leadId);
+      }
+
       router.push(`/manage/${insertedPreview.id}`);
     });
   }
