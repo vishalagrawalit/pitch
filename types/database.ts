@@ -121,6 +121,17 @@ export type Database = {
           refresh_token: string | null;
           token_expires_at: string | null;
           is_active: boolean;
+          warmy_mailbox_id: number | null;
+          warmy_state: string | null;
+          warmy_temperature: number | null;
+          deliverability_score: number | null;
+          placement_score: number | null;
+          dns_score: number | null;
+          daily_send_limit: number;
+          emails_sent_today: number;
+          last_send_count_reset: string;
+          warmup_started_at: string | null;
+          last_warmy_sync: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -160,8 +171,8 @@ export type Database = {
           recipient_email: string;
           recipient_name: string | null;
           subject: string;
-          status: "sent" | "delivered" | "opened" | "clicked" | "bounced";
-          sent_at: string | null;
+          status: "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed";
+          sent_at: string;
           opened_at: string | null;
           created_at: string;
         };
@@ -179,7 +190,7 @@ export type Database = {
     Enums: {
       preview_status: "draft" | "sent" | "feedback_received";
       lead_status: "new" | "pitched" | "converted";
-      email_status: "sent" | "delivered" | "opened" | "clicked" | "bounced";
+      email_status: "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed";
     };
     CompositeTypes: Record<string, never>;
   };

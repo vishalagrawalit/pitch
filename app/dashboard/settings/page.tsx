@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Card, CardBody, Input, Switch } from "@heroui/react";
 import { toast } from "sonner";
 
+import { EmailConnectionCard } from "@/components/email-connection-card";
 import { SetupWarning } from "@/components/setup-warning";
+import { useEmailConnections } from "@/hooks/useEmailConnections";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type ProfileRow = {
@@ -21,12 +24,24 @@ type ProfileRow = {
 };
 
 export default function SettingsPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [isPending, startTransition] = useTransition();
+  const oauthProcessedRef = useRef(false);
+  const {
+    isLoading: isEmailLoading,
+    isConnecting,
+    getActiveConnection,
+    getGoogleOAuthUrl,
+    handleOAuthCallback,
+    disconnectEmail,
+    sendTestEmail,
+  } = useEmailConnections();
 
   useEffect(() => {
-    const client = supabase!;
+    const client = supabase;
     if (!client) return;
 
     async function load() {
@@ -52,17 +67,45 @@ export default function SettingsPage() {
     void load();
   }, [supabase]);
 
+  useEffect(() => {
+    const oauthProvider = searchParams.get("oauth");
+    const code = searchParams.get("code");
+
+    if (oauthProvider !== "gmail" || !code || oauthProcessedRef.current) {
+      return;
+    }
+
+    oauthProcessedRef.current = true;
+    router.replace("/dashboard/settings");
+
+    void handleOAuthCallback("gmail", code);
+  }, [handleOAuthCallback, router, searchParams]);
+
   function updateField(field: keyof ProfileRow, value: string | boolean) {
     setProfile((current) => (current ? { ...current, [field]: value } : current));
   }
 
+  async function connectGmail() {
+    const url = await getGoogleOAuthUrl();
+    if (url) {
+      window.location.href = url;
+    }
+  }
+
+  async function handleDisconnect(connectionId: string) {
+    await disconnectEmail(connectionId);
+  }
+
+  async function handleSendTest(connectionId: string) {
+    await sendTestEmail(connectionId);
+  }
+
   function save() {
-    const client = supabase!;
+    const client = supabase;
     if (!client || !profile) return;
-    const activeClient = client;
 
     startTransition(async () => {
-      const { error } = await activeClient.from("profiles").update(profile as never).eq("id", profile.id);
+      const { error } = await client.from("profiles").update(profile as never).eq("id", profile.id);
       if (error) {
         toast.error(error.message);
         return;
@@ -74,7 +117,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <SetupWarning title="Settings writes straight into your real `profiles` table and Supabase storage later." />
+      <SetupWarning title="Supabase auth is required here, and gmail sending also needs Google OAuth secrets set in Supabase edge functions." />
 
       <Card className="glass-panel rounded-[32px]">
         <CardBody className="gap-6 p-6">
@@ -86,27 +129,64 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <Input label="full name" value={profile?.full_name ?? ""} onValueChange={(value) => updateField("full_name", value)} />
-            <Input label="business name" value={profile?.business_name ?? ""} onValueChange={(value) => updateField("business_name", value)} />
-            <Input label="tagline" value={profile?.tagline ?? ""} onValueChange={(value) => updateField("tagline", value)} className="md:col-span-2" />
-            <Input label="public email" value={profile?.public_email ?? ""} onValueChange={(value) => updateField("public_email", value)} />
-            <Input label="website" value={profile?.website_url ?? ""} onValueChange={(value) => updateField("website_url", value)} />
-            <Input label="linkedin" value={profile?.linkedin_url ?? ""} onValueChange={(value) => updateField("linkedin_url", value)} />
-            <Input label="twitter" value={profile?.twitter_url ?? ""} onValueChange={(value) => updateField("twitter_url", value)} />
-            <Input label="instagram" value={profile?.instagram_url ?? ""} onValueChange={(value) => updateField("instagram_url", value)} />
+            <Input
+              label="full name"
+              value={profile?.full_name ?? ""}
+              onValueChange={(value) => updateField("full_name", value)}
+            />
+            <Input
+              label="business name"
+              value={profile?.business_name ?? ""}
+              onValueChange={(value) => updateField("business_name", value)}
+            />
+            <Input
+              label="tagline"
+              value={profile?.tagline ?? ""}
+              onValueChange={(value) => updateField("tagline", value)}
+              className="md:col-span-2"
+            />
+            <Input
+              label="public email"
+              value={profile?.public_email ?? ""}
+              onValueChange={(value) => updateField("public_email", value)}
+            />
+            <Input
+              label="website"
+              value={profile?.website_url ?? ""}
+              onValueChange={(value) => updateField("website_url", value)}
+            />
+            <Input
+              label="linkedin"
+              value={profile?.linkedin_url ?? ""}
+              onValueChange={(value) => updateField("linkedin_url", value)}
+            />
+            <Input
+              label="twitter"
+              value={profile?.twitter_url ?? ""}
+              onValueChange={(value) => updateField("twitter_url", value)}
+            />
+            <Input
+              label="instagram"
+              value={profile?.instagram_url ?? ""}
+              onValueChange={(value) => updateField("instagram_url", value)}
+            />
           </div>
 
-          <Switch isSelected={profile?.show_branding ?? true} onValueChange={(value) => updateField("show_branding", value)}>
+          <Switch
+            isSelected={profile?.show_branding ?? true}
+            onValueChange={(value) => updateField("show_branding", value)}
+          >
             show creator section on pitch pages
           </Switch>
 
-          <div className="rounded-[28px] border border-dashed border-foreground-200 bg-white/50 p-5">
-            <p className="font-semibold">email integrations</p>
-            <p className="mt-2 text-sm text-foreground-600">
-              gmail oauth will connect through Supabase edge functions. outlook stays marked as
-              coming soon for now.
-            </p>
-          </div>
+          <EmailConnectionCard
+            connection={getActiveConnection() ?? null}
+            isLoading={isEmailLoading}
+            isConnecting={isConnecting}
+            onConnect={connectGmail}
+            onDisconnect={handleDisconnect}
+            onSendTest={handleSendTest}
+          />
 
           <Button color="primary" radius="full" isLoading={isPending} onPress={save}>
             save settings

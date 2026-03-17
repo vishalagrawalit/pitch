@@ -2,3 +2,12 @@ project_id = "pitch"
 
 [functions.serpapi-google-maps]
 verify_jwt = false
+
+[functions.get-oauth-url]
+verify_jwt = false
+
+[functions.oauth-callback]
+verify_jwt = false
+
+[functions.send-email]
+verify_jwt = false
