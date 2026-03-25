@@ -1,3 +1,11 @@
+export interface LeadMapsContext {
+  bio: string | null;
+  details: string[];
+  reviews: string[];
+  google_maps_url: string | null;
+  source_text: string;
+}
+
 export interface SerpAPILead {
   business_name: string;
   website_url: string | null;
@@ -8,6 +16,7 @@ export interface SerpAPILead {
   category: string | null;
   rating: number | null;
   google_maps_url: string | null;
+  maps_context: LeadMapsContext;
 }
 
 export interface SearchLeadsResponse {

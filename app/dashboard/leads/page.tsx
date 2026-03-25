@@ -53,6 +53,7 @@ export default function LeadsPage() {
   const [searchResults, setSearchResults] = useState<SerpAPILead[]>([]);
   const [savedUrls, setSavedUrls] = useState<Set<string>>(new Set());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [leadNotes, setLeadNotes] = useState<Record<string, string>>({});
   const [isSearching, startSearch] = useTransition();
   const [isCreatingPitch, startCreatePitch] = useTransition();
   const {
@@ -76,6 +77,38 @@ export default function LeadsPage() {
     () => savedLeads.filter((lead) => selectedIds.includes(lead.id)),
     [savedLeads, selectedIds],
   );
+  const websiteResults = useMemo(
+    () => searchResults.filter((lead) => Boolean(lead.website_url)),
+    [searchResults],
+  );
+  const noWebsiteResults = useMemo(
+    () => searchResults.filter((lead) => !lead.website_url),
+    [searchResults],
+  );
+
+  function getLeadKey(lead: Pick<SerpAPILead, "business_name" | "google_maps_url">) {
+    return `${lead.business_name}::${lead.google_maps_url ?? "no-maps-url"}`;
+  }
+
+  function buildMapsSeedText(lead: SerpAPILead, notes: string) {
+    return [
+      lead.maps_context.source_text,
+      notes.trim() ? `extra notes from user:\n${notes.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+
+  function storeMapsDraft(contextKey: string, payload: { sourceText: string; googleMapsUrl: string | null }) {
+    if (typeof window === "undefined") return;
+    window.sessionStorage.setItem(
+      contextKey,
+      JSON.stringify({
+        sourceText: payload.sourceText,
+        googleMapsUrl: payload.googleMapsUrl,
+      }),
+    );
+  }
 
   function toggleLeadSelection(leadId: string, selected: boolean) {
     setSelectedIds((current) =>
@@ -143,7 +176,56 @@ export default function LeadsPage() {
     });
   }
 
+  function routeToPitchFromMaps(
+    lead: Pick<SavedLead, "id" | "business_name">,
+    mapsPayload: { sourceText: string; googleMapsUrl: string | null },
+  ) {
+    startCreatePitch(async () => {
+      await updateLeadStatus({ leadId: lead.id, status: "pitched" });
+      const contextKey = `maps-context:${lead.id}`;
+      storeMapsDraft(contextKey, mapsPayload);
+      router.push(
+        `/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&source=maps&contextKey=${encodeURIComponent(contextKey)}`,
+      );
+    });
+  }
+
   async function handleCreatePitchFromSearch(lead: SerpAPILead) {
+    const notes = leadNotes[getLeadKey(lead)] ?? "";
+
+    if (!lead.website_url) {
+      const existingLead = savedLeads.find(
+        (savedLead) =>
+          !savedLead.website_url &&
+          savedLead.business_name.toLowerCase() === lead.business_name.toLowerCase(),
+      );
+
+      if (existingLead) {
+        routeToPitchFromMaps(existingLead, {
+          sourceText: buildMapsSeedText(lead, notes),
+          googleMapsUrl: lead.google_maps_url,
+        });
+        return;
+      }
+
+      const createdLead = await saveLead({
+        lead,
+        sourceQuery: query.trim(),
+      });
+
+      routeToPitchFromMaps(
+        {
+          id: createdLead.id,
+          business_name: createdLead.business_name,
+        },
+        {
+          sourceText: buildMapsSeedText(lead, notes),
+          googleMapsUrl: lead.google_maps_url,
+        },
+      );
+      return;
+    }
+
     const existingLead = savedLeads.find(
       (savedLead) => savedLead.website_url && savedLead.website_url === lead.website_url,
     );
@@ -273,25 +355,99 @@ export default function LeadsPage() {
                   ))}
                 </div>
               ) : searchResults.length ? (
-                <motion.div
-                  className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
-                  variants={containerVariants}
-                  initial="hidden"
-                  animate="visible"
-                >
-                  {searchResults.map((lead, index) => (
-                    <motion.div key={`${lead.business_name}-${index}`} variants={itemVariants}>
-                      <LeadCard
-                        lead={lead}
-                        isSaved={Boolean(lead.website_url && savedUrls.has(lead.website_url))}
-                        onSave={() => handleSaveLead(lead)}
-                        onCreatePitch={() => handleCreatePitchFromSearch(lead)}
-                        isSaving={isSaving}
-                        isCreatingPitch={isCreatingPitch}
-                      />
-                    </motion.div>
-                  ))}
-                </motion.div>
+                <div className="space-y-8">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
+                          has website
+                        </p>
+                        <h2 className="mt-1 font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold">
+                          follow the normal scrape flow
+                        </h2>
+                      </div>
+                      <Chip size="sm" variant="flat">
+                        {websiteResults.length}
+                      </Chip>
+                    </div>
+                    {websiteResults.length ? (
+                      <motion.div
+                        className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                        variants={containerVariants}
+                        initial="hidden"
+                        animate="visible"
+                      >
+                        {websiteResults.map((lead, index) => (
+                          <motion.div key={`${lead.business_name}-${index}`} variants={itemVariants}>
+                            <LeadCard
+                              lead={lead}
+                              isSaved={Boolean(lead.website_url && savedUrls.has(lead.website_url))}
+                              onSave={() => handleSaveLead(lead)}
+                              onCreatePitch={() => handleCreatePitchFromSearch(lead)}
+                              isSaving={isSaving}
+                              isCreatingPitch={isCreatingPitch}
+                            />
+                          </motion.div>
+                        ))}
+                      </motion.div>
+                    ) : (
+                      <Card className="border border-dashed border-foreground-200 bg-white/55">
+                        <CardBody className="p-6 text-sm text-foreground-600">
+                          nothing in this search came back with a website.
+                        </CardBody>
+                      </Card>
+                    )}
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
+                          no website
+                        </p>
+                        <h2 className="mt-1 font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold">
+                          build from google maps details + your notes
+                        </h2>
+                      </div>
+                      <Chip size="sm" variant="flat">
+                        {noWebsiteResults.length}
+                      </Chip>
+                    </div>
+                    {noWebsiteResults.length ? (
+                      <motion.div
+                        className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                        variants={containerVariants}
+                        initial="hidden"
+                        animate="visible"
+                      >
+                        {noWebsiteResults.map((lead, index) => {
+                          const key = getLeadKey(lead);
+                          return (
+                            <motion.div key={`${lead.business_name}-maps-${index}`} variants={itemVariants}>
+                              <LeadCard
+                                lead={lead}
+                                onSave={() => handleSaveLead(lead)}
+                                onCreatePitch={() => handleCreatePitchFromSearch(lead)}
+                                notes={leadNotes[key] ?? ""}
+                                onNotesChange={(value) =>
+                                  setLeadNotes((current) => ({ ...current, [key]: value }))
+                                }
+                                isSaving={isSaving}
+                                isCreatingPitch={isCreatingPitch}
+                              />
+                            </motion.div>
+                          );
+                        })}
+                      </motion.div>
+                    ) : (
+                      <Card className="border border-dashed border-foreground-200 bg-white/55">
+                        <CardBody className="p-6 text-sm text-foreground-600">
+                          every business in this search has a website, so there’s no maps-only group right now.
+                        </CardBody>
+                      </Card>
+                    )}
+                  </div>
+                </div>
               ) : (
                 <Card className="border border-dashed border-foreground-200 bg-white/55">
                   <CardBody className="p-8 text-center text-foreground-600">

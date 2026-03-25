@@ -6,6 +6,7 @@ import { Button, Card, CardBody, Chip, Input } from "@heroui/react";
 import { toast } from "sonner";
 
 import { SetupWarning } from "@/components/setup-warning";
+import { getPitchTemplate } from "@/lib/pitch-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type PreviewRow = {
@@ -82,7 +83,7 @@ export default function PreviewsPage() {
                   <p className="text-sm text-foreground-600">{preview.original_url}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Chip size="sm" variant="flat">
-                      {preview.template_id}
+                      {getPitchTemplate(preview.template_id).name}
                     </Chip>
                     <Chip size="sm" color="secondary" variant="flat">
                       {preview.status}

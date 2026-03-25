@@ -45,10 +45,11 @@ export default function SettingsPage() {
     if (!client) return;
 
     async function load() {
-      const { data: authData } = await client.auth.getUser();
+      const activeClient = client!;
+      const { data: authData } = await activeClient.auth.getUser();
       if (!authData.user) return;
 
-      const { data, error } = await client
+      const { data, error } = await activeClient
         .from("profiles")
         .select(
           "id, full_name, business_name, tagline, website_url, linkedin_url, twitter_url, instagram_url, public_email, show_branding",

@@ -1,79 +1,223 @@
 export type ProcessedPitchSchema = {
+  version: "v2";
+  siteTitle: string;
   industry: string;
-  recommendedTemplate:
-    | "corporate-classic"
-    | "modern-professional"
-    | "bold-starter"
-    | "elegant-minimal"
-    | "warm-friendly";
   confidence: number;
-  hero_headline: string;
-  hero_subheadline: string;
-  about_summary: string;
-  services: Array<{
-    title: string;
-    description: string;
-  }>;
-  testimonials: Array<{
-    quote: string;
-    author: string;
+  designSystem: {
+    voice: string;
+    atmosphere: string;
+    layoutStyle: "editorial" | "immersive" | "split" | "stacked" | "mosaic";
+    density: "airy" | "balanced" | "compact";
+    borderRadius: "soft" | "rounded" | "sharp";
+    palette: {
+      background: string;
+      foreground: string;
+      accent: string;
+      accentSoft: string;
+      surface: string;
+      surfaceAlt: string;
+      border: string;
+    };
+    typography: {
+      headingFontId: string | null;
+      headingFontName: string | null;
+      bodyFontId: string | null;
+      bodyFontName: string | null;
+      headingScale: "display" | "headline" | "editorial";
+    };
+    motion: string;
+  };
+  hero: {
+    eyebrow: string;
+    headline: string;
+    subheadline: string;
+    primaryCta: string;
+    secondaryCta: string | null;
+    proofPoints: string[];
+  };
+  sections: Array<{
+    id: string;
+    type:
+      | "story"
+      | "services"
+      | "gallery"
+      | "testimonials"
+      | "stats"
+      | "process"
+      | "contact"
+      | "cta";
+    eyebrow: string;
+    headline: string;
+    body: string;
+    variant: string;
+    items: Array<{
+      title: string;
+      description: string;
+      meta: string | null;
+    }>;
   }>;
   contact: {
     email: string | null;
     phone: string | null;
     address: string | null;
+    ctaLabel: string;
   };
-  imageSuggestions: {
-    hero: string | null;
-    gallery: string[];
-    logo: string | null;
+  footer: {
+    note: string;
+    cta: string | null;
   };
   notes: string[];
 };
 
 export const processedPitchSchema = {
-  name: "pitch_processed_content",
+  name: "pitch_generated_landing_page",
   schema: {
     type: "object",
     additionalProperties: false,
     properties: {
-      industry: { type: "string" },
-      recommendedTemplate: {
+      version: {
         type: "string",
-        enum: [
-          "corporate-classic",
-          "modern-professional",
-          "bold-starter",
-          "elegant-minimal",
-          "warm-friendly",
+        enum: ["v2"],
+      },
+      siteTitle: { type: "string" },
+      industry: { type: "string" },
+      confidence: { type: "number" },
+      designSystem: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          voice: { type: "string" },
+          atmosphere: { type: "string" },
+          layoutStyle: {
+            type: "string",
+            enum: ["editorial", "immersive", "split", "stacked", "mosaic"],
+          },
+          density: {
+            type: "string",
+            enum: ["airy", "balanced", "compact"],
+          },
+          borderRadius: {
+            type: "string",
+            enum: ["soft", "rounded", "sharp"],
+          },
+          palette: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              background: { type: "string" },
+              foreground: { type: "string" },
+              accent: { type: "string" },
+              accentSoft: { type: "string" },
+              surface: { type: "string" },
+              surfaceAlt: { type: "string" },
+              border: { type: "string" },
+            },
+            required: [
+              "background",
+              "foreground",
+              "accent",
+              "accentSoft",
+              "surface",
+              "surfaceAlt",
+              "border",
+            ],
+          },
+          typography: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              headingFontId: { type: ["string", "null"] },
+              headingFontName: { type: ["string", "null"] },
+              bodyFontId: { type: ["string", "null"] },
+              bodyFontName: { type: ["string", "null"] },
+              headingScale: {
+                type: "string",
+                enum: ["display", "headline", "editorial"],
+              },
+            },
+            required: [
+              "headingFontId",
+              "headingFontName",
+              "bodyFontId",
+              "bodyFontName",
+              "headingScale",
+            ],
+          },
+          motion: { type: "string" },
+        },
+        required: [
+          "voice",
+          "atmosphere",
+          "layoutStyle",
+          "density",
+          "borderRadius",
+          "palette",
+          "typography",
+          "motion",
         ],
       },
-      confidence: { type: "number" },
-      hero_headline: { type: "string" },
-      hero_subheadline: { type: "string" },
-      about_summary: { type: "string" },
-      services: {
-        type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            title: { type: "string" },
-            description: { type: "string" },
+      hero: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          eyebrow: { type: "string" },
+          headline: { type: "string" },
+          subheadline: { type: "string" },
+          primaryCta: { type: "string" },
+          secondaryCta: { type: ["string", "null"] },
+          proofPoints: {
+            type: "array",
+            items: { type: "string" },
           },
-          required: ["title", "description"],
         },
+        required: [
+          "eyebrow",
+          "headline",
+          "subheadline",
+          "primaryCta",
+          "secondaryCta",
+          "proofPoints",
+        ],
       },
-      testimonials: {
+      sections: {
         type: "array",
         items: {
           type: "object",
           additionalProperties: false,
           properties: {
-            quote: { type: "string" },
-            author: { type: "string" },
+            id: { type: "string" },
+            type: {
+              type: "string",
+              enum: [
+                "story",
+                "services",
+                "gallery",
+                "testimonials",
+                "stats",
+                "process",
+                "contact",
+                "cta",
+              ],
+            },
+            eyebrow: { type: "string" },
+            headline: { type: "string" },
+            body: { type: "string" },
+            variant: { type: "string" },
+            items: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  title: { type: "string" },
+                  description: { type: "string" },
+                  meta: { type: ["string", "null"] },
+                },
+                required: ["title", "description", "meta"],
+              },
+            },
           },
-          required: ["quote", "author"],
+          required: ["id", "type", "eyebrow", "headline", "body", "variant", "items"],
         },
       },
       contact: {
@@ -83,21 +227,18 @@ export const processedPitchSchema = {
           email: { type: ["string", "null"] },
           phone: { type: ["string", "null"] },
           address: { type: ["string", "null"] },
+          ctaLabel: { type: "string" },
         },
-        required: ["email", "phone", "address"],
+        required: ["email", "phone", "address", "ctaLabel"],
       },
-      imageSuggestions: {
+      footer: {
         type: "object",
         additionalProperties: false,
         properties: {
-          hero: { type: ["string", "null"] },
-          gallery: {
-            type: "array",
-            items: { type: "string" },
-          },
-          logo: { type: ["string", "null"] },
+          note: { type: "string" },
+          cta: { type: ["string", "null"] },
         },
-        required: ["hero", "gallery", "logo"],
+        required: ["note", "cta"],
       },
       notes: {
         type: "array",
@@ -105,40 +246,16 @@ export const processedPitchSchema = {
       },
     },
     required: [
+      "version",
+      "siteTitle",
       "industry",
-      "recommendedTemplate",
       "confidence",
-      "hero_headline",
-      "hero_subheadline",
-      "about_summary",
-      "services",
-      "testimonials",
+      "designSystem",
+      "hero",
+      "sections",
       "contact",
-      "imageSuggestions",
+      "footer",
       "notes",
     ],
   },
 } as const;
-
-export const templateGuide = [
-  {
-    id: "corporate-classic",
-    bestFor: "law firms, accountants, serious B2B brands, professional services",
-  },
-  {
-    id: "modern-professional",
-    bestFor: "SaaS, startups, tech-forward agencies, product companies",
-  },
-  {
-    id: "bold-starter",
-    bestFor: "creative studios, design agencies, freelancers, energetic brands",
-  },
-  {
-    id: "elegant-minimal",
-    bestFor: "architecture, luxury, hospitality, fashion, editorial brands",
-  },
-  {
-    id: "warm-friendly",
-    bestFor: "cafes, salons, local services, community-first businesses",
-  },
-] as const;

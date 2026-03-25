@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, CardBody, Checkbox, Chip, Link as HeroLink } from "@heroui/react";
+import { Button, Card, CardBody, Checkbox, Chip, Link as HeroLink, Textarea } from "@heroui/react";
 import {
   Bookmark,
   Check,
@@ -24,6 +24,8 @@ interface LeadCardProps {
   onSelect?: (selected: boolean) => void;
   onSave?: () => void;
   onCreatePitch?: () => void;
+  notes?: string;
+  onNotesChange?: (value: string) => void;
   isSaving?: boolean;
   isCreatingPitch?: boolean;
 }
@@ -36,9 +38,20 @@ export function LeadCard({
   onSelect,
   onSave,
   onCreatePitch,
+  notes = "",
+  onNotesChange,
   isSaving = false,
   isCreatingPitch = false,
 }: LeadCardProps) {
+  const hasWebsite = Boolean(lead.website_url);
+  const mapsContext = lead.maps_context ?? {
+    bio: null,
+    details: [],
+    reviews: [],
+    google_maps_url: lead.google_maps_url,
+    source_text: "",
+  };
+
   return (
     <Card className="glass-panel h-full rounded-[28px] border-white/60">
       <CardBody className="gap-4 p-5">
@@ -85,7 +98,11 @@ export function LeadCard({
                 {lead.website_url.replace(/^https?:\/\//, "").split("/")[0]}
               </HeroLink>
             </div>
-          ) : null}
+          ) : (
+            <div className="rounded-2xl bg-amber-50/80 px-3 py-2 text-amber-900">
+              no website found. we’ll use google maps details + your notes to build the pitch.
+            </div>
+          )}
           {lead.email ? (
             <div className="flex items-center gap-2">
               <Mail className="h-4 w-4 text-foreground-400" />
@@ -105,6 +122,34 @@ export function LeadCard({
             </div>
           ) : null}
         </div>
+
+        {!hasWebsite ? (
+          <div className="space-y-3 rounded-[22px] border border-white/60 bg-white/55 p-4">
+            <div>
+              <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">google maps snapshot</p>
+              <p className="mt-2 text-sm text-foreground-700">
+                {mapsContext.bio ||
+                  "we’ll use the business category, address, phone, reviews, and maps details as the base context."}
+              </p>
+              {mapsContext.reviews.length ? (
+                <div className="mt-3 space-y-2">
+                  {mapsContext.reviews.slice(0, 2).map((review, index) => (
+                    <p key={`${lead.business_name}-review-${index}`} className="text-sm text-foreground-600">
+                      &ldquo;{review}&rdquo;
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <Textarea
+              label="extra details for ai"
+              placeholder="add anything useful here: services, vibe, pricing hints, what they’re known for, anything you noticed on maps or instagram..."
+              minRows={4}
+              value={notes}
+              onValueChange={onNotesChange}
+            />
+          </div>
+        ) : null}
 
         <div className="mt-auto flex flex-wrap gap-2">
           {!isSaved && onSave ? (
@@ -131,7 +176,7 @@ export function LeadCard({
               isDisabled={isCreatingPitch}
               startContent={isCreatingPitch ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             >
-              create pitch
+              {hasWebsite ? "create pitch" : "create from maps"}
             </Button>
           ) : null}
 

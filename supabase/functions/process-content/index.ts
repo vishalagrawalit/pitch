@@ -3,7 +3,6 @@
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import {
   processedPitchSchema,
-  templateGuide,
   type ProcessedPitchSchema,
 } from "../_shared/pitch-schema.ts";
 
@@ -21,6 +20,14 @@ type ProcessRequest = {
   } | string;
   brandColors?: string[];
   customInput?: string;
+  designPreferences?: {
+    paletteName?: string;
+    fontFamilyName?: string;
+    designPhilosophyName?: string;
+    cursorDesignName?: string;
+    motionPrincipleName?: string;
+    userNotes?: string;
+  };
 };
 
 const OPENAI_API_URL = "https://api.openai.com/v1/responses";
@@ -63,40 +70,155 @@ function trimLargeInput(value: string, limit = 16000) {
   return value.length > limit ? `${value.slice(0, limit)}\n\n[truncated]` : value;
 }
 
-function buildPrompt(content: ReturnType<typeof normalizeScrapedContent>, brandColors: string[]) {
+function formatCompanyBlock(content: ReturnType<typeof normalizeScrapedContent>) {
+  const metadata = content.metadata ?? {};
+  const title = typeof metadata.title === "string" ? metadata.title : "Unknown company";
+  const description =
+    typeof metadata.description === "string"
+      ? metadata.description
+      : typeof metadata.ogDescription === "string"
+        ? metadata.ogDescription
+        : "No summary found in the source.";
+
+  return [
+    `Name: ${title}`,
+    `Website summary: ${description}`,
+    `Source links found: ${content.links.length}`,
+    `Brand asset available: ${content.branding.logo ? "yes" : "no"}`,
+  ].join("\n");
+}
+
+function buildCreativeBriefRequest(
+  content: ReturnType<typeof normalizeScrapedContent>,
+  brandColors: string[],
+  designPreferences?: ProcessRequest["designPreferences"],
+) {
   return `
-You are restructuring a scraped website into a premium redesign proposal for Pitch.
+You are writing a world-class creative direction prompt for a premium landing page.
+You are building an Awwwards Site of the Year winner for 2027.
+Build this. Make it feel like the future already happened.
 
-Goals:
-- identify the business type
-- recommend the best pitch template
-- rewrite the site into clearer proposal-ready sections
-- extract contact and image hints
-- stay grounded in the actual scraped content
+Your job:
+- produce a detailed prompt in the exact tagged structure below
+- make it feel like an "Awwwards Site of the Year winner for 2027"
+- tailor it to the business content and the user-selected design choices
+- stay grounded in the source material
 
-Template guide:
-${templateGuide.map((template) => `- ${template.id}: ${template.bestFor}`).join("\n")}
+Do not invent case studies, stats, testimonials, team members, founders, pricing, or guarantees.
+If something is missing, explicitly say it is not available and describe how the design should handle that absence.
 
-Rules:
-- do not invent pricing, testimonials, or guarantees
-- if information is missing, keep it concise and say so through notes
-- output services as 3 to 6 items max
-- create a sharp hero headline and subheadline suitable for a redesign proposal
-- confidence is 0 to 1
-- preserve any obvious contact details from the source
+Return plain text only. Do not return JSON. Do not add commentary before or after the prompt.
 
-Provided brand colors:
-${brandColors.length ? brandColors.join(", ") : "none"}
+Required structure:
+<company></company>
+<design_philosophy></design_philosophy>
+<color_system></color_system>
+<typography></typography>
+<cursor_design></cursor_design>
+<hero_section></hero_section>
+<services_section></services_section>
+<case_studies_section></case_studies_section>
+<stats_section></stats_section>
+<philosophy_section></philosophy_section>
+<contact_section></contact_section>
+<footer></footer>
+<global_interactions></global_interactions>
+<motion_principles></motion_principles>
+<technical_architecture></technical_architecture>
+<quality_checklist></quality_checklist>
 
-Metadata:
+Creative standard:
+- premium, obsessive, publication-worthy, zero-generic
+- detailed like a senior creative director writing for a top-tier design/dev team
+- use the user's selected palette, font, philosophy, cursor, and motion choices as hard constraints
+- make each section exhaustive and visually specific
+
+Business source:
+<source_business>
+${formatCompanyBlock(content)}
+</source_business>
+
+User-selected design input:
+<selected_design>
+Palette: ${designPreferences?.paletteName ?? "not provided"}
+Colors: ${brandColors.length ? brandColors.join(", ") : "none"}
+Typography: ${designPreferences?.fontFamilyName ?? "not provided"}
+Design philosophy: ${designPreferences?.designPhilosophyName ?? "not provided"}
+Cursor design: ${designPreferences?.cursorDesignName ?? "not provided"}
+Motion principle: ${designPreferences?.motionPrincipleName ?? "not provided"}
+Extra user notes: ${designPreferences?.userNotes?.trim() ? designPreferences.userNotes.trim() : "none"}
+</selected_design>
+
+Source metadata:
 ${JSON.stringify(content.metadata, null, 2)}
 
-Links:
+Source links:
 ${JSON.stringify(content.links.slice(0, 40), null, 2)}
 
-Markdown:
+Source content:
 ${trimLargeInput(content.markdown)}
 `;
+}
+
+function buildStructuredPrompt(creativeBrief: string) {
+  return `
+You are turning a creative brief into the JSON blueprint for a bespoke landing page in Pitch.
+
+Below is the creative brief for the landing page:
+${creativeBrief}
+
+Using that brief, output valid JSON matching the provided schema.
+
+Rules:
+- this is not a predefined template selection task
+- build a one-off landing page system that feels custom to this business
+- decide the page rhythm, section order, visual system, and section variants from the brief
+- stay grounded in the source-backed parts of the brief
+- do not invent pricing, testimonials, case studies, founders, guarantees, or stats
+- if something is missing, reflect that in notes
+- make the hero feel premium and visually specific
+- output 4 to 7 sections total
+- each section should have a clear role and distinct feel
+- preserve obvious contact details from the brief when available
+- map the selected font choices into the typography fields when the brief provides them
+- confidence must be between 0 and 1
+`;
+}
+
+function extractStructuredOutput(payload: Record<string, unknown>) {
+  if (typeof payload.output_text === "string" && payload.output_text.trim()) {
+    return payload.output_text;
+  }
+
+  const outputItems = Array.isArray(payload.output) ? payload.output : [];
+
+  for (const item of outputItems) {
+    if (!item || typeof item !== "object") continue;
+
+    const contentItems = Array.isArray((item as { content?: unknown[] }).content)
+      ? ((item as { content: unknown[] }).content)
+      : [];
+
+    for (const content of contentItems) {
+      if (!content || typeof content !== "object") continue;
+
+      const candidate = content as {
+        type?: string;
+        text?: string;
+        json?: unknown;
+      };
+
+      if (typeof candidate.text === "string" && candidate.text.trim()) {
+        return candidate.text;
+      }
+
+      if (candidate.type === "output_json" && candidate.json) {
+        return JSON.stringify(candidate.json);
+      }
+    }
+  }
+
+  return null;
 }
 
 async function callOpenAI(prompt: string) {
@@ -119,7 +241,7 @@ async function callOpenAI(prompt: string) {
           content: [
             {
               type: "input_text",
-              text: "You turn scraped website content into structured redesign proposal data.",
+              text: "You turn creative briefs into structured bespoke landing page systems.",
             },
           ],
         },
@@ -139,17 +261,72 @@ async function callOpenAI(prompt: string) {
     }),
   });
 
-  const payload = await response.json();
+  const payload = (await response.json()) as Record<string, unknown>;
   if (!response.ok) {
-    throw new Error(payload.error?.message ?? "OpenAI request failed.");
+    const errorPayload =
+      payload.error && typeof payload.error === "object"
+        ? (payload.error as { message?: string })
+        : null;
+    throw new Error(errorPayload?.message ?? "OpenAI request failed.");
   }
 
-  const outputText = payload.output_text;
+  const outputText = extractStructuredOutput(payload);
   if (!outputText) {
-    throw new Error("OpenAI returned no structured output.");
+    const status = typeof payload.status === "string" ? payload.status : "unknown";
+    throw new Error(`OpenAI returned no structured output. status: ${status}`);
   }
 
   return JSON.parse(outputText) as ProcessedPitchSchema;
+}
+
+async function callOpenAIForText(prompt: string) {
+  const apiKey = Deno.env.get("OPENAI_API_KEY");
+  if (!apiKey) {
+    throw new Error("Missing OPENAI_API_KEY.");
+  }
+
+  const response = await fetch(OPENAI_API_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      input: [
+        {
+          role: "system",
+          content: [
+            {
+              type: "input_text",
+              text: "You write exhaustive premium creative briefs for high-end landing pages.",
+            },
+          ],
+        },
+        {
+          role: "user",
+          content: [{ type: "input_text", text: prompt }],
+        },
+      ],
+    }),
+  });
+
+  const payload = (await response.json()) as Record<string, unknown>;
+  if (!response.ok) {
+    const errorPayload =
+      payload.error && typeof payload.error === "object"
+        ? (payload.error as { message?: string })
+        : null;
+    throw new Error(errorPayload?.message ?? "OpenAI creative brief request failed.");
+  }
+
+  const outputText = extractStructuredOutput(payload);
+  if (!outputText) {
+    const status = typeof payload.status === "string" ? payload.status : "unknown";
+    throw new Error(`OpenAI returned no creative brief. status: ${status}`);
+  }
+
+  return outputText.trim();
 }
 
 Deno.serve(async (request) => {
@@ -172,13 +349,22 @@ Deno.serve(async (request) => {
       );
     }
 
-    const schema = await callOpenAI(buildPrompt(content, sourceBrandColors));
+    const creativeBriefRequest = buildCreativeBriefRequest(
+      content,
+      sourceBrandColors,
+      body.designPreferences,
+    );
+
+    const creativeBrief = await callOpenAIForText(creativeBriefRequest);
+
+        const schema = await callOpenAI(buildStructuredPrompt(creativeBrief));
 
     return jsonResponse({
       success: true,
       model: MODEL,
+      creativeBriefRequest,
+      creativeBrief,
       schema,
-      recommendedTemplate: schema.recommendedTemplate,
       brandColors: sourceBrandColors.slice(0, 4),
       notes: schema.notes,
     });

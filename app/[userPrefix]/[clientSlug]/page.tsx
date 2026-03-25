@@ -13,7 +13,9 @@ type PreviewRow = {
   id: string;
   client_name: string;
   original_url: string;
+  template_id: string;
   processed_schema: Record<string, unknown> | null;
+  generated_landing_page_data: Record<string, unknown> | null;
   brand_colors: string[] | null;
   user_id: string;
 };
@@ -47,7 +49,9 @@ export default function PublicPreviewPage() {
       const slug = `${params.userPrefix}/${params.clientSlug}`;
       const { data, error } = await activeClient
         .from("client_previews")
-        .select("id, client_name, original_url, processed_schema, brand_colors, user_id")
+        .select(
+          "id, client_name, original_url, template_id, processed_schema, generated_landing_page_data, brand_colors, user_id",
+        )
         .eq("slug", slug)
         .single();
 

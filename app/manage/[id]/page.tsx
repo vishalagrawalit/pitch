@@ -6,7 +6,7 @@ import { Button, Card, CardBody, Input, Select, SelectItem, Tab, Tabs, Textarea 
 import { toast } from "sonner";
 
 import { SetupWarning } from "@/components/setup-warning";
-import { pitchTemplates } from "@/lib/pitch-data";
+import { getPitchTemplate, pitchTemplates } from "@/lib/pitch-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getBaseUrl } from "@/lib/utils";
 
@@ -17,6 +17,7 @@ type PreviewRow = {
   template_id: string;
   status: "draft" | "sent" | "feedback_received";
   processed_schema: Record<string, unknown> | null;
+  generated_landing_page_data: Record<string, unknown> | null;
 };
 
 type FeedbackRow = {
@@ -35,6 +36,10 @@ export default function ManagePitchPage() {
   const [jsonDraft, setJsonDraft] = useState("{}");
   const [viewport, setViewport] = useState("desktop");
   const [isPending, startTransition] = useTransition();
+  const isGeneratedLayout =
+    preview?.generated_landing_page_data &&
+    typeof preview.generated_landing_page_data === "object" &&
+    (preview.generated_landing_page_data as { version?: unknown }).version === "v2";
 
   useEffect(() => {
     const client = supabase!;
@@ -45,7 +50,9 @@ export default function ManagePitchPage() {
         await Promise.all([
           client
             .from("client_previews")
-            .select("id, client_name, slug, template_id, status, processed_schema")
+            .select(
+              "id, client_name, slug, template_id, status, processed_schema, generated_landing_page_data",
+            )
             .eq("id", params.id)
             .single(),
           client
@@ -71,7 +78,13 @@ export default function ManagePitchPage() {
 
       setPreview(previewRow);
       setFeedback(feedbackRows);
-      setJsonDraft(JSON.stringify(previewRow.processed_schema ?? {}, null, 2));
+      setJsonDraft(
+        JSON.stringify(
+          previewRow.generated_landing_page_data ?? previewRow.processed_schema ?? {},
+          null,
+          2,
+        ),
+      );
     }
 
     void load();
@@ -98,6 +111,7 @@ export default function ManagePitchPage() {
           template_id: preview.template_id,
           status: preview.status,
           processed_schema: parsed,
+          generated_landing_page_data: parsed,
         } as never)
         .eq("id", preview.id);
 
@@ -139,8 +153,9 @@ export default function ManagePitchPage() {
               <Tab key="mobile" title="Mobile" />
             </Tabs>
             <Select
-              label="template"
+              label={isGeneratedLayout ? "legacy fallback shell" : "design direction"}
               selectedKeys={preview ? [preview.template_id] : []}
+              isDisabled={Boolean(isGeneratedLayout)}
               onSelectionChange={(keys) => {
                 const value = Array.from(keys)[0];
                 if (!value || !preview) return;
@@ -151,6 +166,16 @@ export default function ManagePitchPage() {
                 <SelectItem key={template.id}>{template.name}</SelectItem>
               ))}
             </Select>
+            {preview ? (
+              <div className="rounded-[24px] bg-white/65 p-4">
+                <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">fonts</p>
+                <p className="mt-2 text-sm text-foreground-700">
+                  {isGeneratedLayout
+                    ? "this preview is using the ai-generated layout data. the old template selector is only kept as a fallback for older previews."
+                    : `${getPitchTemplate(preview.template_id).headingFontLabel} headlines + ${getPitchTemplate(preview.template_id).bodyFontLabel} body copy`}
+                </p>
+              </div>
+            ) : null}
             <Select
               label="status"
               selectedKeys={preview ? [preview.status] : []}

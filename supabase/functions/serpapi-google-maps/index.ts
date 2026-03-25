@@ -20,6 +20,14 @@ interface SerpApiPlace {
   place_id?: string;
   rating?: number;
   type?: string;
+  description?: string;
+  snippet?: string;
+  reviews?: Array<{ snippet?: string; summary?: string; text?: string }>;
+  user_reviews?: Array<{ snippet?: string; summary?: string; text?: string }>;
+  service_options?: string[];
+  hours?: string;
+  open_state?: string;
+  extensions?: string[];
 }
 
 function deriveCity(query: string, address?: string) {
@@ -30,6 +38,59 @@ function deriveCity(query: string, address?: string) {
     return chunks.at(-2) ?? chunks.at(-1) ?? null;
   }
   return null;
+}
+
+function compact(values: Array<string | null | undefined>) {
+  return values.map((value) => value?.trim()).filter(Boolean) as string[];
+}
+
+function formatMapsContext(
+  query: string,
+  place: SerpApiPlace,
+  googleMapsUrl: string | null,
+  city: string | null,
+) {
+  const bio = place.description ?? place.snippet ?? null;
+  const reviews = compact(
+    [...(place.reviews ?? []), ...(place.user_reviews ?? [])].map(
+      (review) => review.snippet ?? review.summary ?? review.text,
+    ),
+  ).slice(0, 3);
+
+  const details = compact([
+    place.categoryName ?? place.type ?? null,
+    city,
+    place.address ?? null,
+    place.phone ?? null,
+    place.hours ?? place.open_state ?? null,
+    ...(place.service_options ?? []),
+    ...(place.extensions ?? []),
+  ]);
+
+  const sourceText = [
+    `google maps search: ${query}`,
+    `business: ${place.title ?? "Unknown business"}`,
+    place.categoryName || place.type ? `category: ${place.categoryName ?? place.type}` : null,
+    city ? `city: ${city}` : null,
+    place.address ? `address: ${place.address}` : null,
+    place.phone ? `phone: ${place.phone}` : null,
+    place.website ? `website: ${place.website}` : null,
+    place.rating || place.totalScore ? `rating: ${place.totalScore ?? place.rating}` : null,
+    bio ? `bio: ${bio}` : null,
+    details.length ? `details:\n- ${details.join("\n- ")}` : null,
+    reviews.length ? `reviews:\n- ${reviews.join("\n- ")}` : null,
+    googleMapsUrl ? `google maps: ${googleMapsUrl}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return {
+    bio,
+    details,
+    reviews,
+    google_maps_url: googleMapsUrl,
+    source_text: sourceText,
+  };
 }
 
 Deno.serve(async (request) => {
@@ -67,21 +128,27 @@ Deno.serve(async (request) => {
 
     const results = ((payload.local_results ?? payload.places_results ?? []) as SerpApiPlace[])
       .slice(0, maxResults)
-      .map((place) => ({
-        business_name: place.title ?? "Unknown business",
-        website_url: place.website ?? null,
-        email: place.email ?? null,
-        phone: place.phone ?? null,
-        address: place.address ?? null,
-        city: place.city ?? deriveCity(query, place.address ?? undefined),
-        category: place.categoryName ?? place.type ?? null,
-        rating: place.totalScore ?? place.rating ?? null,
-        google_maps_url:
+      .map((place) => {
+        const googleMapsUrl =
           place.url ??
           (place.place_id
             ? `https://www.google.com/maps/search/?api=1&query_place_id=${place.place_id}`
-            : null),
-      }));
+            : null);
+        const city = place.city ?? deriveCity(query, place.address ?? undefined);
+
+        return {
+          business_name: place.title ?? "Unknown business",
+          website_url: place.website ?? null,
+          email: place.email ?? null,
+          phone: place.phone ?? null,
+          address: place.address ?? null,
+          city,
+          category: place.categoryName ?? place.type ?? null,
+          rating: place.totalScore ?? place.rating ?? null,
+          google_maps_url: googleMapsUrl,
+          maps_context: formatMapsContext(query, place, googleMapsUrl, city),
+        };
+      });
 
     return jsonResponse({
       success: true,
