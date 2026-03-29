@@ -581,10 +581,12 @@ export function PublicPreviewRenderer({
   preview,
   profile,
   onFeedbackPress,
+  showFloatingFeedback = true,
 }: {
   preview: PreviewData;
   profile: ProfileData | null;
   onFeedbackPress: () => void;
+  showFloatingFeedback?: boolean;
 }) {
   const page = getGeneratedLandingPage(preview);
   const fallbackTemplate = getPitchTemplate(preview.template_id);
@@ -803,18 +805,20 @@ export function PublicPreviewRenderer({
         </div>
       </footer>
 
-      <Button
-        color="primary"
-        radius="full"
-        className="fixed bottom-6 right-6 z-30 shadow-xl"
-        style={{
-          background: palette.accent,
-          color: "#ffffff",
-        }}
-        onPress={onFeedbackPress}
-      >
-        {page.contact.ctaLabel}
-      </Button>
+      {showFloatingFeedback ? (
+        <Button
+          color="primary"
+          radius="full"
+          className="fixed bottom-6 right-6 z-30 shadow-xl"
+          style={{
+            background: palette.accent,
+            color: "#ffffff",
+          }}
+          onPress={onFeedbackPress}
+        >
+          {page.contact.ctaLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }

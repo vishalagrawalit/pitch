@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   motion,
   useMotionValue,
@@ -10,6 +11,9 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
+
+import { Button } from "@/components/ui/button";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const steps = [
   {
@@ -33,18 +37,68 @@ const steps = [
 ];
 
 const liveProposals = [
-  { title: "northstar.studio", status: "shared" },
-  { title: "atelierbrand.co", status: "draft" },
-  { title: "lumedigital.io", status: "shared" },
-  { title: "havencreative.ai", status: "draft" },
+  {
+    title: "northstar.studio",
+    eyebrow: "creative agency",
+    summary:
+      "homepage rebuild with a clearer offer, sharper CTA framing, and proposal-ready storytelling.",
+    image:
+      "linear-gradient(135deg,#111827_0%,#1f2937_45%,#374151_100%)",
+  },
+  {
+    title: "atelierbrand.co",
+    eyebrow: "brand studio",
+    summary:
+      "positioning cleanup and visual direction before the proposal goes live to the client.",
+    image:
+      "linear-gradient(135deg,#f2f5ff_0%,#c9d8ff_48%,#96b8ff_100%)",
+  },
+  {
+    title: "lumedigital.io",
+    eyebrow: "growth partner",
+    summary:
+      "rewritten landing story with conversion-focused sections and a product-style proposal flow.",
+    image:
+      "linear-gradient(135deg,#0f172a_0%,#153a74_48%,#4da6ff_100%)",
+  },
+  {
+    title: "havencreative.ai",
+    eyebrow: "ai consultancy",
+    summary:
+      "faster structure pass, brighter design system, and a stronger closing section for outreach.",
+    image:
+      "linear-gradient(135deg,#efe2d2_0%,#f6e9d9_42%,#d6b895_100%)",
+  },
 ];
 
 const metrics = [
-  "total pitches",
-  "total views",
-  "feedback received",
-  "avg session time",
+  {
+    label: "total pitches",
+    value: 128,
+    suffix: "",
+    detail: "built and saved inside the workspace",
+  },
+  {
+    label: "total views",
+    value: 942,
+    suffix: "",
+    detail: "tracked across live proposal links",
+  },
+  {
+    label: "feedback received",
+    value: 64,
+    suffix: "",
+    detail: "notes and reactions captured from prospects",
+  },
+  {
+    label: "avg session time",
+    value: 18,
+    suffix: "m",
+    detail: "average time spent inside a proposal",
+  },
 ];
+
+const topUsers = ["zendesk", "uber", "microsoft", "elevenlabs", "hubspot"];
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -295,7 +349,31 @@ function AnimatedHeadline({ lines }: { lines: string[] }) {
   );
 }
 
+function normalizeWebsiteUrl(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function getCompanyFromWebsite(value: string) {
+  try {
+    const hostname = new URL(value).hostname.replace(/^www\./, "");
+    const label = hostname.split(".")[0] ?? "";
+    return label
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+  } catch {
+    return "";
+  }
+}
+
 function Hero() {
+  const router = useRouter();
+  const [website, setWebsite] = useState("");
+  const [isPending, startTransition] = useTransition();
+  const websiteInputRef = useRef<HTMLInputElement | null>(null);
   const ref = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll({
     target: ref,
@@ -303,37 +381,74 @@ function Hero() {
   });
   const y = useTransform(scrollYProgress, [0, 1], [0, 120]);
 
+  function handleStartRebuilding() {
+    const normalizedWebsite = normalizeWebsiteUrl(website);
+
+    if (!normalizedWebsite) {
+      return;
+    }
+
+    const company = getCompanyFromWebsite(normalizedWebsite);
+    const nextHref = `/dashboard/new?website=${encodeURIComponent(normalizedWebsite)}&company=${encodeURIComponent(company)}&autostart=website`;
+
+    startTransition(async () => {
+      const client = createSupabaseBrowserClient();
+
+      if (!client) {
+        router.push(nextHref);
+        return;
+      }
+
+      const {
+        data: { user },
+      } = await client.auth.getUser();
+
+      if (user) {
+        router.push(nextHref);
+        return;
+      }
+
+      router.push(`/auth?mode=signin&redirectTo=${encodeURIComponent(nextHref)}`);
+    });
+  }
+
   return (
     <section
       ref={ref}
-      className="relative min-h-screen overflow-hidden px-6 pb-10 pt-8 sm:px-10 lg:px-16"
+      className="relative min-h-screen overflow-hidden px-6 pb-6 pt-6 sm:px-10 lg:px-16"
     >
       <SkyBackground />
 
       <motion.div
         style={{ y }}
-        className="relative z-10 mx-auto flex min-h-[92vh] w-full max-w-[1440px] flex-col justify-between"
+        className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-[1440px] flex-col"
       >
         <header className="flex items-center justify-between py-5">
           <div className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)]">
             Pitch
           </div>
-          <nav className="hidden items-center gap-8 text-[0.72rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.6)] md:flex">
-            <a href="#flow" className="transition-colors hover:text-[rgba(10,15,26,0.95)]">
+          <nav className="hidden items-center gap-4 text-[0.72rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.6)] md:flex">
+            <a
+              href="#flow"
+              className="rounded-full px-3 py-2 text-[rgba(10,15,26,0.6)] transition-all hover:bg-[#0A0F1A] hover:!text-[#F8FAFC]"
+            >
               flow
             </a>
             <a
               href="#proposals"
-              className="transition-colors hover:text-[rgba(10,15,26,0.95)]"
+              className="rounded-full px-3 py-2 text-[rgba(10,15,26,0.6)] transition-all hover:bg-[#0A0F1A] hover:!text-[#F8FAFC]"
             >
               live proposals
             </a>
-            <a href="#contact" className="transition-colors hover:text-[rgba(10,15,26,0.95)]">
+            <a
+              href="#contact"
+              className="rounded-full px-3 py-2 text-[rgba(10,15,26,0.6)] transition-all hover:bg-[#0A0F1A] hover:!text-[#F8FAFC]"
+            >
               contact
             </a>
             <Link
               href="/auth?mode=signin"
-              className="transition-colors hover:text-[rgba(10,15,26,0.95)]"
+              className="rounded-full px-3 py-2 text-[rgba(10,15,26,0.6)] transition-all hover:bg-[#0A0F1A] hover:!text-[#F8FAFC]"
             >
               sign in
             </Link>
@@ -346,48 +461,110 @@ function Hero() {
           </nav>
         </header>
 
-        <div className="grid items-center gap-10 pb-8 pt-10 lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,420px)] lg:gap-12 lg:pb-14 lg:pt-14">
-          <div>
-            <Reveal className="mb-8 text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.55)]">
+        <div className="flex flex-1 items-center justify-center py-4 sm:py-6">
+          <div className="flex w-full max-w-[74rem] flex-col items-center text-center">
+            <Reveal className="mb-5 text-[0.68rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.55)]">
               ai-powered proposal engine
             </Reveal>
-            <div className="max-w-[12ch] text-[8vw] font-[250] leading-[0.88] tracking-[-0.07em] text-[#0A0F1A] sm:text-[8vw] lg:max-w-none lg:text-[6.4rem] xl:text-[7.3rem]">
-              <AnimatedHeadline lines={["turn any website into", "a winning proposal"]} />
+            <div className="max-w-none pb-3 text-[7vw] font-[250] leading-[1] tracking-[-0.045em] text-[#0A0F1A] sm:text-[5.5vw] lg:text-[2.45rem] xl:text-[2.8rem]">
+              <AnimatedHeadline lines={["turn any website into a winning proposal"]} />
             </div>
             <Reveal
               delay={0.18}
-              className="mt-10 max-w-xl text-base font-light leading-8 text-[rgba(10,15,26,0.62)] sm:text-lg"
+              className="mt-4 max-w-xl text-sm font-light leading-7 text-[rgba(10,15,26,0.62)] sm:text-base"
             >
-              Pitch transforms a prospect site into a premium proposal experience that feels
-              closer to a product teaser than a document attachment.
+              drop in a website url and we&apos;ll pull the raw material for a sharper proposal.
             </Reveal>
-            <Reveal delay={0.26} className="mt-12">
-              <MagneticLink>start building</MagneticLink>
-            </Reveal>
-          </div>
 
-          <Reveal delay={0.28} className="lg:justify-self-end lg:self-center">
+            <Reveal delay={0.28} className="mt-7 w-full max-w-[58rem]">
             <motion.div
               whileHover={{ y: -8 }}
               transition={{ type: "spring", stiffness: 180, damping: 18 }}
-              className="relative w-full max-w-md rounded-[2rem] border border-white/60 bg-[rgba(255,255,255,0.46)] p-6 backdrop-blur-2xl"
+              onClick={() => websiteInputRef.current?.focus()}
+              className="relative w-full rounded-[2.2rem] border border-[rgba(10,15,26,0.16)] bg-[rgba(10,15,26,0.9)] p-6 text-white backdrop-blur-2xl sm:p-8"
               style={{
                 boxShadow:
-                  "0 20px 60px rgba(77,166,255,0.10), inset 0 1px 0 rgba(255,255,255,0.7)",
+                  "0 20px 60px rgba(77,166,255,0.10), inset 0 1px 0 rgba(255,255,255,0.08)",
               }}
             >
-              <div className="mb-10 text-[0.68rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.45)]">
-                cloud note
-              </div>
-              <p className="max-w-[24ch] text-2xl font-[280] leading-[1.2] tracking-[-0.045em] text-[#0A0F1A] sm:text-[2rem]">
-                the proposal becomes the product teaser, not an attachment nobody reads.
-              </p>
-              <div className="mt-12 flex items-center gap-3 text-[0.72rem] uppercase tracking-[0.24em] text-[rgba(10,15,26,0.45)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#4DA6FF]" />
-                above the noise
+              <div className="flex min-h-[9.5rem] flex-col justify-between gap-4">
+                <div>
+                  <div className="mb-4 text-[0.68rem] uppercase tracking-[0.28em] text-white/45">
+                    website rebuild
+                  </div>
+                  <label htmlFor="hero-website" className="sr-only">
+                    website url
+                  </label>
+                  <input
+                    ref={websiteInputRef}
+                    id="hero-website"
+                    type="url"
+                    inputMode="url"
+                    placeholder="enter the website you want to rebuild"
+                    value={website}
+                    onChange={(event) => setWebsite(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        handleStartRebuilding();
+                      }
+                    }}
+                    className="w-full border-0 bg-transparent p-0 text-[1.2rem] font-[280] leading-[1.25] tracking-[-0.045em] text-white outline-none placeholder:text-white/45 sm:text-[1.45rem]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 text-[0.72rem] uppercase tracking-[0.24em] text-white/45">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#4DA6FF]" />
+                    ready to scan
+                  </div>
+                  <Button
+                    color="primary"
+                    radius="full"
+                    isLoading={isPending}
+                    onPress={handleStartRebuilding}
+                    className="h-12 px-6"
+                  >
+                    Start rebuilding
+                  </Button>
+                </div>
               </div>
             </motion.div>
-          </Reveal>
+            </Reveal>
+
+            <Reveal delay={0.34} className="mt-8 w-full">
+              <div className="rounded-[1.75rem] border border-[rgba(10,15,26,0.12)] bg-white/28 px-6 py-5 backdrop-blur-xl">
+                <p className="text-sm font-light text-[rgba(10,15,26,0.64)]">
+                  teams from top companies build with pitch
+                </p>
+                <div className="relative mt-5 overflow-hidden">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-20 bg-[linear-gradient(90deg,rgba(247,250,255,0.9),rgba(247,250,255,0))]" />
+                  <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-20 bg-[linear-gradient(270deg,rgba(247,250,255,0.9),rgba(247,250,255,0))]" />
+                  <motion.div
+                    animate={{ x: ["0%", "-33.333%"] }}
+                    transition={{ repeat: Infinity, duration: 18, ease: "linear" }}
+                    className="flex w-max items-center gap-10 text-[1.7rem] font-[280] tracking-[-0.04em] text-[rgba(10,15,26,0.7)] sm:gap-14"
+                  >
+                    {[...topUsers, ...topUsers, ...topUsers].map((company, index) => (
+                      <motion.span
+                        key={`${company}-${index}`}
+                        animate={{ opacity: [0.45, 1, 0.45] }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: 3.2,
+                          delay: (index % topUsers.length) * 0.22,
+                          ease: "easeInOut",
+                        }}
+                        className="whitespace-nowrap"
+                      >
+                        {company}
+                      </motion.span>
+                    ))}
+                  </motion.div>
+                </div>
+              </div>
+            </Reveal>
+          </div>
         </div>
       </motion.div>
     </section>
@@ -395,99 +572,241 @@ function Hero() {
 }
 
 function FlowSection() {
+  const reduced = usePrefersReducedMotion();
+  const [activeStep, setActiveStep] = useState(0);
+
+  useEffect(() => {
+    if (reduced) return;
+
+    const interval = window.setInterval(() => {
+      setActiveStep((current) => (current + 1) % steps.length);
+    }, 3200);
+
+    return () => window.clearInterval(interval);
+  }, [reduced]);
+
+  const currentStep = steps[activeStep];
+
   return (
-    <section id="flow" className="relative px-6 py-10 sm:px-10 lg:px-16 lg:py-16">
-      <div className="mx-auto max-w-[1440px] space-y-16 lg:space-y-24">
-        {steps.map((step, index) => (
-          <Reveal key={step.number}>
-            <div className="grid min-h-[60vh] items-center gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14">
-              <div className="relative">
-                <div className="text-[5.2rem] font-[250] leading-none tracking-[-0.08em] text-transparent [-webkit-text-stroke:1px_rgba(10,15,26,0.18)] sm:text-[7rem] lg:text-[10rem]">
-                  {step.number}
-                </div>
-                <h2 className="mt-4 text-5xl font-[260] leading-[0.95] tracking-[-0.06em] text-[#0A0F1A] sm:text-7xl lg:text-[6.5rem]">
-                  {step.title}
-                </h2>
-                <p className="mt-8 max-w-md text-base font-light leading-8 text-[rgba(10,15,26,0.58)] sm:text-lg">
-                  {step.description}
-                </p>
+    <section id="flow" className="relative px-6 py-10 sm:px-10 lg:px-16 lg:py-12">
+      <div
+        className="mx-auto max-w-[1440px] overflow-hidden rounded-[2.6rem] border border-[rgba(10,15,26,0.12)] bg-[rgba(10,15,26,0.92)] px-6 py-8 text-white sm:px-8 lg:px-10 lg:py-10"
+        style={{
+          boxShadow:
+            "0 28px 90px rgba(10,15,26,0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
+        }}
+      >
+        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[0.72rem] uppercase tracking-[0.32em] text-white/45">meet pitch</p>
+            <h2 className="mt-3 text-4xl font-[260] leading-none tracking-[-0.05em] text-white sm:text-5xl">
+              one compact flow, end to end
+            </h2>
+          </div>
+          <p className="max-w-md text-sm leading-7 text-white/58 sm:text-base">
+            click any step to jump around, or let the section rotate on its own while the visual updates.
+          </p>
+        </div>
+
+        <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.95fr)] lg:gap-12">
+          <motion.div
+            key={currentStep.number}
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="relative overflow-hidden rounded-[2rem] border border-white/8 bg-[rgba(255,255,255,0.04)] p-5 sm:p-6"
+          >
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(77,166,255,0.24),transparent_28%),radial-gradient(circle_at_bottom_right,rgba(255,255,255,0.12),transparent_30%)]" />
+            <div className="relative">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full bg-[#FF6E6E]" />
+                <span className="h-3 w-3 rounded-full bg-[#FFC364]" />
+                <span className="h-3 w-3 rounded-full bg-[#62D28F]" />
               </div>
 
-              <motion.div
-                whileInView={{ opacity: 1, y: 0 }}
-                initial={{ opacity: 0, y: 24 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.8, delay: 0.08 }}
-                className="relative h-[320px] overflow-hidden rounded-[2.2rem] border border-white/60 bg-[rgba(255,255,255,0.32)] backdrop-blur-2xl sm:h-[420px]"
-                style={{
-                  boxShadow:
-                    "0 20px 70px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.7)",
-                }}
-              >
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.95),transparent_28%),radial-gradient(circle_at_70%_40%,rgba(77,166,255,0.14),transparent_18%),linear-gradient(180deg,rgba(255,255,255,0.58),rgba(255,255,255,0.16))]" />
-                {index === 0 ? (
-                  <>
+              <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(244,248,255,0.92))] p-4 text-[#0A0F1A] sm:p-6">
+                <div className="rounded-[1rem] border border-slate-200/80 bg-white/90 p-3 shadow-[0_12px_30px_rgba(10,15,26,0.06)]">
+                  <div className="h-7 rounded-full bg-[linear-gradient(90deg,#f1f5f9,#ffffff)]" />
+                </div>
+
+                <div className="relative mt-5 h-[260px] sm:h-[330px]">
+                  {activeStep === 0 ? (
                     <motion.div
-                      animate={{ x: ["-10%", "108%"] }}
-                      transition={{ repeat: Infinity, duration: 3.6, ease: "linear" }}
-                      className="absolute top-0 h-full w-24 bg-[linear-gradient(90deg,transparent,rgba(77,166,255,0.16),transparent)] blur-xl"
-                    />
-                    <div className="absolute inset-x-[12%] top-1/2 h-px -translate-y-1/2 bg-[rgba(10,15,26,0.12)]" />
-                    <div className="absolute inset-x-[16%] top-1/2 h-16 -translate-y-1/2 rounded-full border border-[rgba(77,166,255,0.16)]" />
-                  </>
-                ) : null}
-                {index === 1 ? (
-                  <>
-                    <motion.div
-                      animate={{ y: [0, -18, 0] }}
-                      transition={{ repeat: Infinity, duration: 4.2, ease: "easeInOut" }}
-                      className="absolute left-[12%] top-[18%] text-[0.72rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.4)]"
+                      initial={{ opacity: 0.5, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="space-y-4"
                     >
-                      structure
+                      <div className="rounded-[1.5rem] bg-[linear-gradient(135deg,#f58ac4_0%,#b5c6ff_48%,#ff8d5e_100%)] p-6 text-white shadow-[0_20px_40px_rgba(245,138,196,0.22)]">
+                        <div className="text-xs uppercase tracking-[0.3em] text-white/70">live website scan</div>
+                        <div className="mt-4 text-2xl font-medium tracking-[-0.04em]">pulling structure, copy, and visual cues</div>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="rounded-[1.25rem] bg-[#f8dfe8] p-4">
+                          <div className="h-4 w-16 rounded-full bg-[#ebb4c7]" />
+                          <div className="mt-4 space-y-2">
+                            <div className="h-3 rounded-full bg-[#efc4d1]" />
+                            <div className="h-3 w-5/6 rounded-full bg-[#efc4d1]" />
+                            <div className="h-3 w-2/3 rounded-full bg-[#efc4d1]" />
+                          </div>
+                        </div>
+                        <div className="rounded-[1.25rem] bg-[#fbe2d8] p-4">
+                          <div className="flex h-full items-end gap-2">
+                            {[40, 68, 52, 82].map((height, index) => (
+                              <motion.span
+                                key={height}
+                                animate={{ height: [`${Math.max(24, height - 18)}%`, `${height}%`, `${Math.max(24, height - 8)}%`] }}
+                                transition={{ repeat: Infinity, duration: 2.4, delay: index * 0.14, ease: "easeInOut" }}
+                                className="w-full rounded-full bg-[#f0c0a7]"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="rounded-[1.25rem] bg-white/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+                        <div className="h-3 w-40 rounded-full bg-slate-200" />
+                        <div className="mt-3 h-3 w-3/4 rounded-full bg-slate-100" />
+                      </div>
                     </motion.div>
+                  ) : null}
+
+                  {activeStep === 1 ? (
                     <motion.div
-                      animate={{ x: [0, 40, 0] }}
-                      transition={{ repeat: Infinity, duration: 5.2, ease: "easeInOut" }}
-                      className="absolute left-[20%] top-[38%] text-4xl tracking-[-0.06em] text-[rgba(10,15,26,0.86)]"
+                      initial={{ opacity: 0.5, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="flex h-full flex-col justify-between"
                     >
-                      narrative
+                      <div className="rounded-[1.5rem] border border-slate-200/70 bg-[linear-gradient(135deg,#f7f9ff_0%,#edf5ff_100%)] p-5">
+                        <div className="text-xs uppercase tracking-[0.3em] text-slate-400">ai rebuild in motion</div>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-[1.15fr_0.85fr]">
+                          <div className="rounded-[1.2rem] bg-white p-4 shadow-[0_14px_26px_rgba(77,166,255,0.12)]">
+                            <div className="h-4 w-24 rounded-full bg-slate-200" />
+                            <motion.div
+                              animate={{ width: ["46%", "88%", "70%"] }}
+                              transition={{ repeat: Infinity, duration: 3.2, ease: "easeInOut" }}
+                              className="mt-5 h-14 rounded-[1rem] bg-[linear-gradient(90deg,#4DA6FF,#8CC7FF)]"
+                            />
+                            <div className="mt-4 space-y-2">
+                              <div className="h-3 rounded-full bg-slate-100" />
+                              <div className="h-3 w-5/6 rounded-full bg-slate-100" />
+                              <div className="h-3 w-2/3 rounded-full bg-slate-100" />
+                            </div>
+                          </div>
+                          <div className="rounded-[1.2rem] bg-[#0f172a] p-4 text-white shadow-[0_18px_34px_rgba(15,23,42,0.16)]">
+                            <div className="text-xs uppercase tracking-[0.28em] text-white/45">proposal output</div>
+                            <motion.div
+                              animate={{ y: [0, -5, 0] }}
+                              transition={{ repeat: Infinity, duration: 2.8, ease: "easeInOut" }}
+                              className="mt-4 rounded-[1rem] bg-white/8 p-4"
+                            >
+                              <div className="h-3 w-20 rounded-full bg-white/20" />
+                              <div className="mt-4 h-20 rounded-[1rem] bg-[linear-gradient(135deg,rgba(77,166,255,0.65),rgba(255,255,255,0.14))]" />
+                            </motion.div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center gap-3">
+                        {["brand", "copy", "layout", "cta"].map((token, index) => (
+                          <motion.span
+                            key={token}
+                            animate={{ opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
+                            transition={{ repeat: Infinity, duration: 2.6, delay: index * 0.18, ease: "easeInOut" }}
+                            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-500"
+                          >
+                            {token}
+                          </motion.span>
+                        ))}
+                      </div>
                     </motion.div>
+                  ) : null}
+
+                  {activeStep === 2 ? (
                     <motion.div
-                      animate={{ x: [0, -32, 0] }}
-                      transition={{ repeat: Infinity, duration: 4.8, ease: "easeInOut" }}
-                      className="absolute left-[42%] top-[54%] text-xl font-light tracking-[0.08em] text-[rgba(10,15,26,0.46)]"
+                      initial={{ opacity: 0.5, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="flex h-full flex-col justify-between"
                     >
-                      copy
+                      <div className="rounded-[1.5rem] bg-[linear-gradient(135deg,#07111f_0%,#153a74_48%,#4da6ff_100%)] p-5 text-white shadow-[0_20px_40px_rgba(77,166,255,0.25)]">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="text-xs uppercase tracking-[0.3em] text-white/55">share and close</div>
+                            <div className="mt-3 text-2xl font-medium tracking-[-0.04em]">send the live proposal, then watch engagement</div>
+                          </div>
+                          <motion.div
+                            animate={{ scale: [1, 1.08, 1], rotate: [0, 3, 0] }}
+                            transition={{ repeat: Infinity, duration: 2.8, ease: "easeInOut" }}
+                            className="rounded-full bg-white/12 px-4 py-2 text-sm uppercase tracking-[0.22em] text-white/80"
+                          >
+                            sent
+                          </motion.div>
+                        </div>
+                        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                          {[
+                            { label: "opens", value: "12" },
+                            { label: "replays", value: "4" },
+                            { label: "replies", value: "3" },
+                          ].map((stat) => (
+                            <div key={stat.label} className="rounded-[1rem] bg-white/10 p-4 backdrop-blur-sm">
+                              <div className="text-xs uppercase tracking-[0.24em] text-white/55">{stat.label}</div>
+                              <div className="mt-3 text-3xl font-medium tracking-[-0.05em] text-white">{stat.value}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 rounded-[1.25rem] border border-slate-200/70 bg-white p-4">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-full bg-[linear-gradient(135deg,#4DA6FF,#8CC7FF)]" />
+                          <div className="flex-1">
+                            <div className="h-3 w-28 rounded-full bg-slate-200" />
+                            <div className="mt-2 h-3 w-2/3 rounded-full bg-slate-100" />
+                          </div>
+                          <div className="rounded-full bg-[#0A0F1A] px-4 py-2 text-xs uppercase tracking-[0.22em] text-white">
+                            live
+                          </div>
+                        </div>
+                      </div>
                     </motion.div>
-                    <motion.div
-                      animate={{ rotate: [0, 1.5, 0, -1.5, 0] }}
-                      transition={{ repeat: Infinity, duration: 5.6, ease: "easeInOut" }}
-                      className="absolute inset-x-[14%] bottom-[18%] h-px bg-[linear-gradient(90deg,transparent,rgba(77,166,255,0.5),transparent)]"
-                    />
-                  </>
-                ) : null}
-                {index === 2 ? (
-                  <>
-                    {[0, 1, 2].map((ring) => (
-                      <motion.div
-                        key={ring}
-                        animate={{ scale: [0.6, 1.3], opacity: [0.38, 0] }}
-                        transition={{
-                          repeat: Infinity,
-                          duration: 3.2,
-                          delay: ring * 0.55,
-                          ease: "easeOut",
-                        }}
-                        className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[rgba(77,166,255,0.22)]"
-                      />
-                    ))}
-                    <div className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#4DA6FF] shadow-[0_0_24px_rgba(77,166,255,0.45)]" />
-                  </>
-                ) : null}
-              </motion.div>
+                  ) : null}
+                </div>
+              </div>
             </div>
-          </Reveal>
-        ))}
+          </motion.div>
+
+          <div className="space-y-4">
+            {steps.map((step, index) => {
+              const isActive = index === activeStep;
+
+              return (
+                <motion.button
+                  key={step.number}
+                  type="button"
+                  onClick={() => setActiveStep(index)}
+                  whileHover={{ x: 4 }}
+                  className={`w-full rounded-[1.6rem] border px-5 py-5 text-left transition-all ${
+                    isActive
+                      ? "border-[#4DA6FF]/30 bg-white text-[#0A0F1A] shadow-[0_18px_40px_rgba(77,166,255,0.16)]"
+                      : "border-white/8 bg-white/[0.03] text-white/55 hover:border-white/16 hover:bg-white/[0.05] hover:text-white/80"
+                  }`}
+                >
+                  <div className="flex items-start gap-4">
+                    <div className={`text-[0.72rem] uppercase tracking-[0.32em] ${isActive ? "text-[#4DA6FF]" : "text-white/35"}`}>
+                      {step.number}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-2xl font-[260] leading-none tracking-[-0.04em] sm:text-[2rem] ${isActive ? "text-[#0A0F1A]" : "text-white/55"}`}>
+                        {step.title}
+                      </div>
+                      <p className={`mt-3 max-w-xl text-sm leading-7 sm:text-base ${isActive ? "text-[rgba(10,15,26,0.62)]" : "text-white/42"}`}>
+                        {step.description}
+                      </p>
+                    </div>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -497,75 +816,78 @@ function LiveProposals() {
   return (
     <section
       id="proposals"
-      className="relative overflow-hidden px-6 py-12 sm:px-10 lg:px-16 lg:py-18"
+      className="relative overflow-hidden px-6 py-8 sm:px-10 lg:px-16 lg:py-9"
     >
       <div className="mx-auto max-w-[1440px]">
         <Reveal>
-          <div className="mb-10 flex items-end justify-between gap-8">
-            <div>
+          <div className="mb-4 text-center">
+            <div className="mx-auto max-w-4xl">
               <div className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.48)]">
                 live proposals
               </div>
-              <h3 className="mt-4 max-w-2xl text-4xl font-[260] leading-[0.95] tracking-[-0.06em] text-[#0A0F1A] sm:text-6xl lg:text-[5.5rem]">
+              <h3 className="mt-3 whitespace-nowrap text-[5.8vw] font-[250] leading-[1] tracking-[-0.045em] text-[#0A0F1A] sm:text-[4.4vw] lg:text-[2.45rem] xl:text-[2.8rem]">
                 premium output, without fabricated proof.
               </h3>
             </div>
           </div>
         </Reveal>
 
-        <div className="-mx-6 overflow-x-auto px-6 [scrollbar-width:none] sm:-mx-10 sm:px-10 lg:-mx-16 lg:px-16">
-          <div className="flex w-max gap-5 pb-4 pt-4">
-            {liveProposals.map((proposal, index) => (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {liveProposals.map((proposal, index) => (
+            <Reveal key={proposal.title} delay={index * 0.05}>
               <motion.div
-                key={proposal.title}
-                whileHover={{ y: -10, scale: 1.015 }}
+                whileHover={{ y: -4 }}
                 transition={{ type: "spring", stiffness: 180, damping: 18 }}
-                className="group relative h-[400px] w-[300px] overflow-hidden rounded-[2rem] border border-white/60 bg-[rgba(255,255,255,0.42)] p-6 backdrop-blur-2xl sm:w-[360px]"
+                className="group flex h-[19.5rem] overflow-hidden rounded-[1.5rem] border border-[rgba(10,15,26,0.1)] bg-white/42 p-3 backdrop-blur-2xl"
                 style={{
                   boxShadow:
-                    "0 18px 60px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.7)",
+                    "0 18px 50px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.7)",
                 }}
               >
-                <div
-                  className="absolute inset-0"
-                  style={{
-                    background:
-                      index % 2 === 0
-                        ? "linear-gradient(180deg, rgba(255,255,255,0.64), rgba(77,166,255,0.12))"
-                        : "linear-gradient(180deg, rgba(255,255,255,0.7), rgba(214,235,255,0.55))",
-                  }}
-                />
-                <div className="relative z-10 flex h-full flex-col justify-between">
-                  <div>
-                    <div className="text-[0.68rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.42)]">
-                      proposal {index + 1}
+                <div className="flex h-full w-full flex-col">
+                  <div
+                    className="relative h-[12.9rem] overflow-hidden rounded-[1.2rem] border border-white/60 p-3 shadow-[0_12px_30px_rgba(10,15,26,0.12)]"
+                    style={{ background: proposal.image }}
+                  >
+                    <div className="mb-3 flex items-center gap-2">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#FF6E6E]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#FFC364]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#62D28F]" />
                     </div>
-                    <div className="mt-5 text-2xl font-[280] tracking-[-0.05em] text-[#0A0F1A]">
-                      {proposal.title}
+                    <div className="absolute inset-x-0 bottom-0 h-24 bg-[linear-gradient(180deg,rgba(10,15,26,0),rgba(10,15,26,0.62))]" />
+                    <div className="relative flex h-full flex-col justify-between">
+                      <div className="text-[0.58rem] uppercase tracking-[0.28em] text-white/65">
+                        {proposal.eyebrow}
+                      </div>
+                      <div className="rounded-[0.95rem] bg-white/10 p-3 backdrop-blur-sm">
+                        <div className="text-[1.2rem] font-[260] leading-[0.95] tracking-[-0.05em] text-white">
+                          {proposal.title}
+                        </div>
+                        <div className="mt-3 h-1 w-20 rounded-full bg-white/30">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            whileInView={{ width: `${60 + index * 8}%` }}
+                            viewport={{ once: true, amount: 0.6 }}
+                            transition={{ duration: 0.9, delay: index * 0.08 }}
+                            className="h-full rounded-full bg-[#4DA6FF]"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between text-[0.72rem] uppercase tracking-[0.24em] text-[rgba(10,15,26,0.46)]">
-                      <span>{proposal.status}</span>
-                      <span className="transition-transform duration-500 group-hover:translate-x-1">
-                        open →
-                      </span>
+                  <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
+                    <div className="text-[0.68rem] uppercase tracking-[0.26em] text-[rgba(10,15,26,0.38)]">
+                      {proposal.title}
                     </div>
-                    <div className="h-px w-full bg-[rgba(10,15,26,0.08)]">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        whileInView={{ width: `${58 + index * 9}%` }}
-                        viewport={{ once: true, amount: 0.5 }}
-                        transition={{ duration: 1.1, delay: index * 0.08 }}
-                        className="h-full bg-[#4DA6FF]"
-                      />
-                    </div>
+                    <p className="mt-2 text-sm leading-6 text-[rgba(10,15,26,0.62)]">
+                      {proposal.summary}
+                    </p>
                   </div>
                 </div>
               </motion.div>
-            ))}
-          </div>
+            </Reveal>
+          ))}
         </div>
       </div>
     </section>
@@ -573,8 +895,8 @@ function LiveProposals() {
 }
 
 function MetricsSection() {
-  const values = useMemo(() => [128, 942, 64, 18], []);
-  const [displayValues, setDisplayValues] = useState([0, 0, 0, 0]);
+  const values = useMemo(() => metrics.map((metric) => metric.value), []);
+  const [displayValues, setDisplayValues] = useState(values.map(() => 0));
 
   useEffect(() => {
     let frame = 0;
@@ -597,32 +919,45 @@ function MetricsSection() {
   }, [values]);
 
   return (
-    <section className="relative px-6 py-12 sm:px-10 lg:px-16 lg:py-18">
+    <section className="relative px-6 py-5 sm:px-10 lg:px-16 lg:py-6">
       <div
-        className="mx-auto max-w-[1440px] overflow-hidden rounded-[2.5rem] border border-white/60 bg-[rgba(255,255,255,0.34)] px-8 py-10 backdrop-blur-2xl sm:px-12 lg:px-14 lg:py-14"
+        className="mx-auto max-w-[1440px] overflow-hidden rounded-[2.5rem] border border-[rgba(10,15,26,0.12)] bg-[rgba(10,15,26,0.92)] px-8 py-7 backdrop-blur-2xl sm:px-12 lg:px-14 lg:py-8"
         style={{
           boxShadow:
-            "0 18px 70px rgba(77,166,255,0.06), inset 0 1px 0 rgba(255,255,255,0.8)",
+            "0 28px 90px rgba(10,15,26,0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
         }}
       >
         <div
           className="absolute inset-0 opacity-[0.18]"
           style={{
             backgroundImage:
-              "linear-gradient(rgba(10,15,26,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(10,15,26,0.05) 1px, transparent 1px)",
+              "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)",
             backgroundSize: "40px 40px",
           }}
         />
-        <div className="relative grid gap-10 lg:grid-cols-4">
+        <div className="relative grid gap-4 lg:grid-cols-4">
           {metrics.map((metric, index) => (
-            <Reveal key={metric} delay={index * 0.05}>
-              <div>
-                <div className="text-[4rem] font-[250] leading-none tracking-[-0.08em] text-[#0A0F1A] sm:text-[5rem]">
+            <Reveal key={metric.label} delay={index * 0.05}>
+              <div className="rounded-[1.8rem] border border-white/8 bg-[rgba(255,255,255,0.04)] px-5 py-6 text-white">
+                <div className="text-[0.68rem] uppercase tracking-[0.28em] text-white/42">
+                  {metric.label}
+                </div>
+                <div className="mt-4 text-[3.2rem] font-[250] leading-none tracking-[-0.08em] text-white sm:text-[4rem]">
                   {displayValues[index]}
+                  {metric.suffix}
                 </div>
-                <div className="mt-3 text-[0.72rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.45)]">
-                  {metric}
+                <div className="mt-4 h-px w-full bg-white/10">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    whileInView={{ width: `${55 + index * 10}%` }}
+                    viewport={{ once: true, amount: 0.5 }}
+                    transition={{ duration: 0.9, delay: index * 0.08 }}
+                    className="h-full bg-[#4DA6FF]"
+                  />
                 </div>
+                <p className="mt-4 text-sm leading-6 text-white/55">
+                  {metric.detail}
+                </p>
               </div>
             </Reveal>
           ))}

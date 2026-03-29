@@ -97,6 +97,17 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const requestedMode = searchParams.get("mode");
   const mode: AuthMode = requestedMode === "signup" ? "signup" : "signin";
+  const redirectTo = searchParams.get("redirectTo") || "/dashboard";
+
+  function getAuthHref(nextMode: AuthMode) {
+    const params = new URLSearchParams();
+    params.set("mode", nextMode);
+    if (redirectTo) {
+      params.set("redirectTo", redirectTo);
+    }
+
+    return `/auth?${params.toString()}`;
+  }
 
   function handleSubmit() {
     if (!supabase) {
@@ -115,7 +126,7 @@ export default function AuthPage() {
         }
 
         toast.success("you’re in.");
-        router.push("/dashboard");
+        router.push(redirectTo);
         return;
       }
 
@@ -142,7 +153,7 @@ export default function AuthPage() {
       }
 
       toast.success("account created. check your inbox if email confirmation is on.");
-      router.push("/dashboard");
+      router.push(redirectTo);
     });
   }
 
@@ -171,7 +182,7 @@ export default function AuthPage() {
                   home
                 </Link>
                 <Link
-                  href="/auth?mode=signin"
+                  href={getAuthHref("signin")}
                   className="transition-colors hover:text-[rgba(10,15,26,0.95)]"
                 >
                   sign in
@@ -239,7 +250,7 @@ export default function AuthPage() {
 
               <Tabs
                 selectedKey={mode}
-                onSelectionChange={(key) => router.replace(`/auth?mode=${key as AuthMode}`)}
+                onSelectionChange={(key) => router.replace(getAuthHref(key as AuthMode))}
                 radius="full"
                 color="primary"
                 variant="bordered"

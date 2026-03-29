@@ -9,7 +9,6 @@ type PitchStatus =
   | "sent"
   | "feedback_received"
   | "new"
-  | "draft"
   | "pitched"
   | "converted"
   | string;
@@ -19,7 +18,6 @@ const statusCopy: Record<string, string> = {
   sent: "sent",
   feedback_received: "feedback received",
   new: "new",
-  draft: "draft",
   pitched: "pitched",
   converted: "converted",
 };
@@ -29,7 +27,6 @@ const statusClasses: Record<string, string> = {
   sent: "border-emerald-200 bg-emerald-50 text-emerald-800",
   feedback_received: "border-amber-200 bg-amber-50 text-amber-800",
   new: "border-[#4DA6FF]/10 bg-[#4DA6FF]/12 text-[rgba(10,15,26,0.78)]",
-  draft: "border-violet-200 bg-violet-50 text-violet-800",
   pitched: "border-amber-200 bg-amber-50 text-amber-800",
   converted: "border-emerald-200 bg-emerald-50 text-emerald-800",
 };

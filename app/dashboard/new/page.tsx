@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState, useTransition } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -31,6 +31,7 @@ import {
   type PitchFontId,
   type PitchPaletteId,
 } from "@/lib/pitch-data";
+import { appEnv } from "@/lib/env";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { invokeWithAuth } from "@/lib/supabase/invoke";
 import { slugify } from "@/lib/utils";
@@ -68,10 +69,81 @@ function extractDetectedColors(scrapedContent: Record<string, unknown> | null) {
   return Array.isArray(colors) ? colors.filter((value) => typeof value === "string") : [];
 }
 
+function normalizeWebsiteUrl(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function getCompanyFromWebsite(value: string) {
+  try {
+    const hostname = new URL(value).hostname.replace(/^www\./, "");
+    const label = hostname.split(".")[0] ?? "";
+    return label
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+  } catch {
+    return "";
+  }
+}
+
 type LeadSourceRow = {
   scraped_content?: Record<string, unknown> | null;
   status?: "new" | "draft" | "pitched" | "converted";
 };
+
+type ProcessContentPayload = {
+  scrapedContent?: Record<string, unknown>;
+  brandColors?: string[];
+  customInput?: string;
+  designPreferences?: {
+    paletteName?: string;
+    fontFamilyName?: string;
+    designPhilosophyName?: string;
+    cursorDesignName?: string;
+    motionPrincipleName?: string;
+    userNotes?: string;
+  };
+};
+
+type ProcessContentResult = {
+  schema?: Record<string, unknown> | null;
+  creativeBriefRequest?: string;
+  creativeBrief?: string;
+};
+
+type ProcessContentStreamEvent =
+  | {
+      type: "status";
+      stage: string;
+      message: string;
+    }
+  | {
+      type: "creativeBriefRequest";
+      value: string;
+    }
+  | {
+      type: "creativeBrief";
+      value: string;
+    }
+  | {
+      type: "previewCodeChunk";
+      value: string;
+    }
+  | {
+      type: "result";
+      payload: {
+        schema?: Record<string, unknown> | null;
+        creativeBriefRequest?: string;
+        creativeBrief?: string;
+      };
+    }
+  | {
+      type: "error";
+      message: string;
+    };
 
 const cleanTextareaClasses = {
   label: "mb-2 text-sm text-[rgba(10,15,26,0.52)]",
@@ -260,18 +332,112 @@ function getPreviewVisual(
   return styles[id] ?? fallback;
 }
 
+async function invokeProcessContentStream(
+  sessionToken: string,
+  payload: ProcessContentPayload,
+  onEvent: (event: ProcessContentStreamEvent) => void,
+) {
+  const response = await fetch(`${appEnv.supabaseUrl}/functions/v1/process-content`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${sessionToken}`,
+      apikey: appEnv.supabasePublishableKey,
+      "Content-Type": "application/json",
+      Accept: "application/x-ndjson",
+    },
+    body: JSON.stringify({
+      ...payload,
+      stream: true,
+    }),
+  });
+
+  if (!response.ok) {
+    let message = "AI processing failed.";
+
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data?.error) {
+        message = data.error;
+      }
+    } catch {
+      const text = await response.text();
+      if (text.trim()) {
+        message = text;
+      }
+    }
+
+    throw new Error(message);
+  }
+
+  if (!response.body) {
+    throw new Error("streaming response was empty.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let resultPayload: ProcessContentResult | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      const event = JSON.parse(trimmed) as ProcessContentStreamEvent;
+      onEvent(event);
+
+      if (event.type === "result") {
+        resultPayload = event.payload;
+      }
+
+      if (event.type === "error") {
+        throw new Error(event.message);
+      }
+    }
+  }
+
+  const finalLine = buffer.trim();
+  if (finalLine) {
+    const event = JSON.parse(finalLine) as ProcessContentStreamEvent;
+    onEvent(event);
+
+    if (event.type === "result") {
+      resultPayload = event.payload;
+    }
+
+    if (event.type === "error") {
+      throw new Error(event.message);
+    }
+  }
+
+  if (!resultPayload) {
+    throw new Error("stream finished before the landing page data was returned.");
+  }
+
+  return resultPayload;
+}
+
 function NewPitchContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+  const autoStartHandledRef = useRef(false);
   const [step, setStep] = useState(1);
   const leadId = searchParams.get("leadId");
   const source = searchParams.get("source");
   const contextKey = searchParams.get("contextKey");
+  const autoStart = searchParams.get("autostart");
   const mapsDraft = useMemo(() => readMapsDraft(contextKey), [contextKey]);
   const [company, setCompany] = useState(searchParams.get("company") ?? "");
-  const [website, setWebsite] = useState(searchParams.get("website") ?? "");
+  const [website, setWebsite] = useState(normalizeWebsiteUrl(searchParams.get("website") ?? ""));
   const [mapsSourceText, setMapsSourceText] = useState(mapsDraft.sourceText);
   const [mapsSourceUrl, setMapsSourceUrl] = useState<string | null>(mapsDraft.googleMapsUrl);
   const [scrapedContent, setScrapedContent] = useState<Record<string, unknown> | null>(null);
@@ -279,6 +445,9 @@ function NewPitchContent() {
   const [generatedLandingPageData, setGeneratedLandingPageData] = useState<Record<string, unknown> | null>(null);
   const [creativeBriefRequest, setCreativeBriefRequest] = useState("");
   const [creativeBrief, setCreativeBrief] = useState("");
+  const [streamedLandingPageCode, setStreamedLandingPageCode] = useState("");
+  const [streamStatusMessages, setStreamStatusMessages] = useState<string[]>([]);
+  const [activeStreamStage, setActiveStreamStage] = useState("");
   const [selectedPalette, setSelectedPalette] = useState<PitchPaletteId>("sunset-glow");
   const [selectedFont, setSelectedFont] = useState<PitchFontId>("space-grotesk");
   const [selectedPhilosophy, setSelectedPhilosophy] =
@@ -306,7 +475,15 @@ function NewPitchContent() {
       (combo) => combo.paletteId === selectedPalette && combo.fontId === selectedFont,
     )?.id ?? null;
 
-  async function saveLeadDraftSource(sourceData: Record<string, unknown>) {
+  useEffect(() => {
+    if (company.trim() || !website.trim()) return;
+    const derivedCompany = getCompanyFromWebsite(website);
+    if (derivedCompany) {
+      setCompany(derivedCompany);
+    }
+  }, [company, website]);
+
+  const saveLeadDraftSource = useCallback(async (sourceData: Record<string, unknown>) => {
     if (!leadId) return;
 
     const client = supabase;
@@ -324,9 +501,9 @@ function NewPitchContent() {
     if (error) {
       toast.error(error.message);
     }
-  }
+  }, [leadId, supabase]);
 
-  function goToScrapeReview() {
+  const goToScrapeReview = useCallback(() => {
     const client = supabase;
     if (!client) {
       toast.error("add Supabase env values first.");
@@ -428,7 +605,15 @@ function NewPitchContent() {
       setStep(2);
       toast.success("site data scraped. take a look before we style it.");
     });
-  }
+  }, [company, isMapsFlow, leadId, mapsSourceText, mapsSourceUrl, saveLeadDraftSource, supabase, website]);
+
+  useEffect(() => {
+    if (autoStart !== "website" || autoStartHandledRef.current) return;
+    if (!website.trim() || !company.trim() || step !== 1 || isPending) return;
+
+    autoStartHandledRef.current = true;
+    goToScrapeReview();
+  }, [autoStart, company, goToScrapeReview, isPending, step, website]);
 
   function goToDesignStep() {
     if (!scrapedPreview.trim()) {
@@ -448,40 +633,72 @@ function NewPitchContent() {
 
     setIsGeneratingLandingPage(true);
 
-    startTransition(async () => {
+    const customInput = [
+      isMapsFlow ? mapsSourceText : null,
+      aiNotes.trim() ? `user notes for the landing page:\n${aiNotes.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const requestPayload: ProcessContentPayload = {
+      scrapedContent: isMapsFlow ? undefined : scrapedContent ?? undefined,
+      customInput: customInput || undefined,
+      brandColors: palette.colors,
+      designPreferences: {
+        paletteName: palette.name,
+        fontFamilyName: font.name,
+        designPhilosophyName: philosophy.name,
+        cursorDesignName: `${selectedCursor.name}: ${selectedCursor.description}`,
+        motionPrincipleName: motion.name,
+        userNotes: aiNotes,
+      },
+    };
+
+    setCreativeBriefRequest("");
+    setCreativeBrief("");
+    setGeneratedLandingPageData(null);
+    setProcessedSchema(null);
+    setStreamedLandingPageCode("");
+    setStreamStatusMessages(["queued up the landing page build"]);
+    setActiveStreamStage("brief_request");
+
+    void (async () => {
       try {
-        const customInput = [
-          isMapsFlow ? mapsSourceText : null,
-          aiNotes.trim() ? `user notes for the landing page:\n${aiNotes.trim()}` : null,
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+        const {
+          data: { session },
+        } = await client.auth.getSession();
 
-        const processResult = await invokeWithAuth(client, "process-content", {
-          scrapedContent: isMapsFlow ? undefined : scrapedContent,
-          customInput: customInput || undefined,
-          brandColors: palette.colors,
-          designPreferences: {
-            paletteName: palette.name,
-            fontFamilyName: font.name,
-            designPhilosophyName: philosophy.name,
-            cursorDesignName: `${selectedCursor.name}: ${selectedCursor.description}`,
-            motionPrincipleName: motion.name,
-            userNotes: aiNotes,
-          },
-        });
-
-        if (processResult.error) {
-          toast.error(processResult.error.message);
-          return;
+        if (!session?.access_token) {
+          throw new Error("sign in again, then try generating the landing page.");
         }
 
-        const processPayload =
-          (processResult.data as {
-            schema?: Record<string, unknown> | null;
-            creativeBriefRequest?: string;
-            creativeBrief?: string;
-          } | null) ?? null;
+        const processPayload = await invokeProcessContentStream(
+          session.access_token,
+          requestPayload,
+          (event) => {
+            if (event.type === "status") {
+              setActiveStreamStage(event.stage);
+              setStreamStatusMessages((current) =>
+                current[current.length - 1] === event.message ? current : [...current, event.message],
+              );
+              return;
+            }
+
+            if (event.type === "creativeBriefRequest") {
+              setCreativeBriefRequest(event.value);
+              return;
+            }
+
+            if (event.type === "creativeBrief") {
+              setCreativeBrief(event.value);
+              return;
+            }
+
+            if (event.type === "previewCodeChunk") {
+              setStreamedLandingPageCode((current) => `${current}${event.value}`);
+            }
+          },
+        );
 
         const schema = processPayload?.schema ?? null;
         setCreativeBriefRequest(processPayload?.creativeBriefRequest ?? "");
@@ -505,10 +722,12 @@ function NewPitchContent() {
 
         setStep(4);
         toast.success("landing page direction generated.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "landing page generation failed.");
       } finally {
         setIsGeneratingLandingPage(false);
       }
-    });
+    })();
   }
 
   async function savePitch() {
@@ -1074,26 +1293,108 @@ function NewPitchContent() {
                 <Button radius="full" variant="bordered" onPress={() => setStep(2)}>
                   back
                 </Button>
-                <Button color="primary" radius="full" isLoading={isPending} onPress={generateLandingPage}>
+                <Button
+                  color="primary"
+                  radius="full"
+                  isLoading={isGeneratingLandingPage}
+                  onPress={generateLandingPage}
+                >
                   generate landing page
                 </Button>
               </div>
 
               {isGeneratingLandingPage ? (
-                <Card className="glass-panel rounded-[28px] border-white/60">
-                  <CardBody className="items-center gap-4 p-8 text-center">
-                    <Spinner color="primary" size="lg" />
-                    <div>
-                      <p className="text-xl font-semibold">
-                        generating your landing page direction
-                      </p>
-                      <p className="mt-2 max-w-2xl text-sm text-foreground-600">
-                        this can take a little while because we’re creating a long-form creative
-                        brief first, then turning that into the structured landing page data. give
-                        it up to a few minutes.
-                      </p>
+                <Card className="glass-panel overflow-hidden rounded-[28px] border-white/60">
+                  <CardBody className="gap-6 p-0">
+                    <div className="border-b border-white/50 px-6 py-6">
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div>
+                          <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
+                            live generation
+                          </p>
+                          <p className="mt-3 text-2xl font-semibold text-[#0A0F1A]">
+                            watching the landing page take shape
+                          </p>
+                          <p className="mt-2 max-w-2xl text-sm leading-7 text-foreground-600">
+                            we’re streaming the big creative brief first, then turning that into a
+                            code preview and the final landing page data.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 rounded-full bg-white/80 px-4 py-2">
+                          <Spinner color="primary" size="sm" />
+                          <span className="text-sm text-foreground-600">
+                            {streamStatusMessages[streamStatusMessages.length - 1] ?? "warming up"}
+                          </span>
+                        </div>
+                      </div>
+                      <Progress
+                        isIndeterminate
+                        color="primary"
+                        className="mt-5 w-full"
+                        aria-label="generating landing page"
+                      />
                     </div>
-                    <Progress isIndeterminate color="primary" className="w-full max-w-xl" aria-label="generating landing page" />
+
+                    <div className="grid gap-4 px-6 pb-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+                      <div className="rounded-[24px] border border-white/60 bg-white/72 p-4">
+                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">
+                          stages
+                        </p>
+                        <div className="mt-4 space-y-3">
+                          {streamStatusMessages.map((message, index) => {
+                            const isLatest = index === streamStatusMessages.length - 1;
+                            return (
+                              <div
+                                key={`${message}-${index}`}
+                                className={`rounded-[18px] border px-3 py-3 text-sm leading-6 ${
+                                  isLatest
+                                    ? "border-[#4f7cff]/25 bg-[#eef4ff] text-[#183153]"
+                                    : "border-white/50 bg-white/70 text-foreground-600"
+                                }`}
+                              >
+                                {message}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="mt-4 rounded-[18px] bg-[#0A0F1A] px-3 py-3 text-xs uppercase tracking-[0.22em] text-white/65">
+                          active stage: {activeStreamStage.replace(/_/g, " ")}
+                        </div>
+                      </div>
+
+                      <div className="overflow-hidden rounded-[24px] border border-[#10213d] bg-[#08111f]">
+                        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.24em] text-white/45">
+                              streamed code preview
+                            </p>
+                            <p className="mt-1 text-sm text-white/70">
+                              built from the detailed `process-content` brief
+                            </p>
+                          </div>
+                          <Chip
+                            size="sm"
+                            variant="flat"
+                            className="border border-white/10 bg-white/10 text-white/72"
+                          >
+                            landing-page.tsx
+                          </Chip>
+                        </div>
+
+                        <div className="max-h-[540px] overflow-auto px-4 py-4">
+                          <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-6 text-[#dbe7ff]">
+                            <code>
+                              {streamedLandingPageCode ||
+                                "// waiting for the detailed creative brief before code starts streaming..."}
+                              {streamedLandingPageCode ? (
+                                <span className="animate-pulse text-[#8bb6ff]">|</span>
+                              ) : null}
+                            </code>
+                          </pre>
+                        </div>
+                      </div>
+                    </div>
                   </CardBody>
                 </Card>
               ) : null}
@@ -1162,6 +1463,17 @@ function NewPitchContent() {
                 value={creativeBrief}
                 readOnly
                 classNames={cleanTextareaClasses}
+              />
+
+              <LargeTextAreaField
+                label="streamed landing page code preview"
+                description="this is the live code panel generated from the detailed creative brief while the landing page was building"
+                value={streamedLandingPageCode}
+                readOnly
+                classNames={{
+                  ...cleanTextareaClasses,
+                  input: "whitespace-pre-wrap break-all font-mono text-xs leading-6 text-[rgba(10,15,26,0.86)]",
+                }}
               />
 
               <div className="flex flex-wrap gap-3 pt-1">

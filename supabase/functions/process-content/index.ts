@@ -28,6 +28,7 @@ type ProcessRequest = {
     motionPrincipleName?: string;
     userNotes?: string;
   };
+  stream?: boolean;
 };
 
 const CURSOR_PROMPT_OPTIONS = [
@@ -48,6 +49,48 @@ const CURSOR_PROMPT_OPTIONS = [
 const OPENAI_API_URL = "https://api.openai.com/v1/responses";
 const MODEL = "gpt-5-mini";
 const TARGET_RENDERER_FILENAME = "components/public-preview-renderer.tsx";
+const STREAM_HEADERS = {
+  ...corsHeaders,
+  "Content-Type": "application/x-ndjson; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  Connection: "keep-alive",
+  "X-Accel-Buffering": "no",
+};
+
+type StreamEvent =
+  | {
+      type: "status";
+      stage: "brief_request" | "creative_brief" | "code_preview" | "structured_schema" | "complete";
+      message: string;
+    }
+  | {
+      type: "creativeBriefRequest";
+      value: string;
+    }
+  | {
+      type: "creativeBrief";
+      value: string;
+    }
+  | {
+      type: "previewCodeChunk";
+      value: string;
+    }
+  | {
+      type: "result";
+      payload: {
+        success: true;
+        model: string;
+        creativeBriefRequest: string;
+        creativeBrief: string;
+        schema: ProcessedPitchSchema;
+        brandColors: string[];
+        notes: string[];
+      };
+    }
+  | {
+      type: "error";
+      message: string;
+    };
 
 function normalizeScrapedContent(input: ProcessRequest["scrapedContent"]) {
   if (!input) {
@@ -219,6 +262,125 @@ Rules:
 `;
 }
 
+function summarizeTagContent(creativeBrief: string, tag: string, fallback: string) {
+  const match = creativeBrief.match(new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "i"));
+  if (!match) return fallback;
+
+  return match[1]
+    .replace(/\s+/g, " ")
+    .replace(/["`]/g, "'")
+    .trim()
+    .slice(0, 220) || fallback;
+}
+
+function escapeTemplateString(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
+}
+
+function buildStreamingPreviewCode(creativeBrief: string) {
+  const company = summarizeTagContent(creativeBrief, "company", "A premium service business");
+  const design = summarizeTagContent(
+    creativeBrief,
+    "design_philosophy",
+    "A premium visual system with distinct rhythm and restrained confidence.",
+  );
+  const colors = summarizeTagContent(
+    creativeBrief,
+    "color_system",
+    "High-contrast neutrals with a precise accent color and soft supporting tones.",
+  );
+  const hero = summarizeTagContent(
+    creativeBrief,
+    "hero_section",
+    "A cinematic hero with a strong headline, clear proof points, and a decisive CTA.",
+  );
+  const services = summarizeTagContent(
+    creativeBrief,
+    "services_section",
+    "Service cards with concise value statements and premium spacing.",
+  );
+  const contact = summarizeTagContent(
+    creativeBrief,
+    "contact_section",
+    "A final CTA block that makes the next step obvious and low-friction.",
+  );
+  const motion = summarizeTagContent(
+    creativeBrief,
+    "motion_principles",
+    "Motion should feel calm, cinematic, and supportive instead of noisy.",
+  );
+
+  return `"use client";
+
+import { Button, Card, CardBody, Chip } from "@heroui/react";
+import { motion } from "framer-motion";
+
+export default function GeneratedLandingPage() {
+  return (
+    <main className="min-h-screen bg-[#08111f] text-white">
+      {/* source direction: ${escapeTemplateString(company)} */}
+      {/* design system: ${escapeTemplateString(design)} */}
+      {/* color notes: ${escapeTemplateString(colors)} */}
+
+      <section className="relative overflow-hidden px-6 py-24 md:px-10">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.18),transparent_48%)]" />
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7 }}
+          className="relative mx-auto max-w-6xl"
+        >
+          <Chip variant="flat" className="border border-white/15 bg-white/10 text-white">
+            custom landing page concept
+          </Chip>
+          <h1 className="mt-6 max-w-4xl text-5xl font-semibold tracking-tight md:text-7xl">
+            build a landing page that feels unmistakably bespoke.
+          </h1>
+          <p className="mt-6 max-w-2xl text-lg leading-8 text-white/76">
+            ${escapeTemplateString(hero)}
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button color="primary" radius="full">book the walkthrough</Button>
+            <Button radius="full" variant="bordered" className="border-white/20 text-white">
+              see the concept
+            </Button>
+          </div>
+        </motion.div>
+      </section>
+
+      <section className="px-6 pb-8 md:px-10">
+        <div className="mx-auto grid max-w-6xl gap-4 md:grid-cols-3">
+          {["positioning", "services", "contact"].map((item, index) => (
+            <Card key={item} className="border border-white/10 bg-white/6 text-white shadow-none">
+              <CardBody className="gap-3 p-6">
+                <p className="text-xs uppercase tracking-[0.24em] text-white/45">{item}</p>
+                <p className="text-sm leading-7 text-white/72">
+                  {index === 0
+                    ? \`${escapeTemplateString(design)}\`
+                    : index === 1
+                      ? \`${escapeTemplateString(services)}\`
+                      : \`${escapeTemplateString(contact)}\`}
+                </p>
+              </CardBody>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="px-6 py-16 md:px-10">
+        <div className="mx-auto max-w-6xl rounded-[32px] border border-white/10 bg-white/6 p-8">
+          <p className="text-xs uppercase tracking-[0.24em] text-white/45">motion notes</p>
+          <p className="mt-4 max-w-3xl text-base leading-8 text-white/76">
+            ${escapeTemplateString(motion)}
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+`;
+}
+
 function extractStructuredOutput(payload: Record<string, unknown>) {
   if (typeof payload.output_text === "string" && payload.output_text.trim()) {
     return payload.output_text;
@@ -363,6 +525,100 @@ async function callOpenAIForText(prompt: string) {
   return outputText.trim();
 }
 
+function createStreamResponse(body: ProcessRequest) {
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: StreamEvent) => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      };
+
+      try {
+        const content = normalizeScrapedContent(body.scrapedContent ?? body.customInput ?? "");
+        const sourceBrandColors = [
+          ...(body.brandColors ?? []),
+          ...(content.branding.colors ?? []),
+        ].filter(Boolean);
+
+        if (!content.markdown && !body.customInput) {
+          throw new Error("scrapedContent markdown or customInput is required.");
+        }
+
+        send({
+          type: "status",
+          stage: "brief_request",
+          message: "building the detailed request we send to openai",
+        });
+
+        const creativeBriefRequest = buildCreativeBriefRequest(
+          content,
+          sourceBrandColors,
+          body.designPreferences,
+        );
+
+        send({ type: "creativeBriefRequest", value: creativeBriefRequest });
+        send({
+          type: "status",
+          stage: "creative_brief",
+          message: "openai is writing the long-form landing page brief",
+        });
+
+        const creativeBrief = await callOpenAIForText(creativeBriefRequest);
+
+        send({ type: "creativeBrief", value: creativeBrief });
+        send({
+          type: "status",
+          stage: "code_preview",
+          message: "turning that brief into a live landing page code preview",
+        });
+
+        const previewCode = buildStreamingPreviewCode(creativeBrief);
+        for (let index = 0; index < previewCode.length; index += 180) {
+          send({
+            type: "previewCodeChunk",
+            value: previewCode.slice(index, index + 180),
+          });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+
+        send({
+          type: "status",
+          stage: "structured_schema",
+          message: "building the structured landing page data from the brief",
+        });
+
+        const schema = await callOpenAI(buildStructuredPrompt(creativeBrief));
+        const payload = {
+          success: true as const,
+          model: MODEL,
+          creativeBriefRequest,
+          creativeBrief,
+          schema,
+          brandColors: sourceBrandColors.slice(0, 4),
+          notes: schema.notes,
+        };
+
+        send({
+          type: "status",
+          stage: "complete",
+          message: "landing page direction is ready",
+        });
+        send({ type: "result", payload });
+      } catch (error) {
+        send({
+          type: "error",
+          message: error instanceof Error ? error.message : "Unexpected AI processing failure.",
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, { headers: STREAM_HEADERS });
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -370,6 +626,10 @@ Deno.serve(async (request) => {
 
   try {
     const body = (await request.json()) as ProcessRequest;
+    if (body.stream) {
+      return createStreamResponse(body);
+    }
+
     const content = normalizeScrapedContent(body.scrapedContent ?? body.customInput ?? "");
     const sourceBrandColors = [
       ...(body.brandColors ?? []),
@@ -391,7 +651,7 @@ Deno.serve(async (request) => {
 
     const creativeBrief = await callOpenAIForText(creativeBriefRequest);
 
-        const schema = await callOpenAI(buildStructuredPrompt(creativeBrief));
+    const schema = await callOpenAI(buildStructuredPrompt(creativeBrief));
 
     return jsonResponse({
       success: true,

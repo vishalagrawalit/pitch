@@ -49,7 +49,7 @@ type PitchCardProps = {
   openHref?: string;
   viewHref?: string;
   websiteHref?: string | null;
-  onStatusChange?: ((leadId: string, status: SavedLead["status"]) => void) | null;
+  onStatusChange?: ((leadId: string, status: "converted") => void) | null;
   onDelete?: (() => void) | null;
   leadingSlot?: ReactNode;
   statusSlot?: ReactNode;

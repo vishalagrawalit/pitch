@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Avatar,
   Chip,
@@ -90,7 +90,15 @@ function SkyBackground() {
   );
 }
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export function DashboardShell({
+  children,
+  hideNavigation = false,
+  sidebarFooter,
+}: {
+  children: ReactNode;
+  hideNavigation?: boolean;
+  sidebarFooter?: ReactNode;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
@@ -177,54 +185,62 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           >
             Pitch
           </Link>
-          <p className="mt-4 max-w-[14rem] text-[1.35rem] font-semibold leading-[1.05] tracking-[-0.05em] text-[#0A0F1A]">
-            turn any website into a winning proposal
-          </p>
+          {!hideNavigation ? (
+            <p className="mt-4 max-w-[14rem] text-[1.35rem] font-semibold leading-[1.05] tracking-[-0.05em] text-[#0A0F1A]">
+              turn any website into a winning proposal
+            </p>
+          ) : null}
         </div>
 
-        <nav className="space-y-2">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
+        {!hideNavigation ? (
+          <nav className="space-y-2">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href;
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-2xl px-4 py-3 transition",
-                  active
-                    ? "bg-[#4DA6FF] text-[#0A0F1A] shadow-[0_14px_30px_rgba(77,166,255,0.22)]"
-                    : "text-[rgba(10,15,26,0.65)] hover:bg-white/70 hover:text-[rgba(10,15,26,0.95)]",
-                )}
-                onClick={() => setMenuOpen(false)}
-              >
-                <Icon className="h-4 w-4" />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-3 rounded-2xl px-4 py-3 transition",
+                    active
+                      ? "bg-[#4DA6FF] text-[#0A0F1A] shadow-[0_14px_30px_rgba(77,166,255,0.22)]"
+                      : "text-[rgba(10,15,26,0.65)] hover:bg-white/70 hover:text-[rgba(10,15,26,0.95)]",
+                  )}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
 
-        <div className="mt-auto pt-4">
-          <div className="flex items-center justify-between rounded-2xl border border-white/60 bg-white/70 p-3 backdrop-blur-xl">
-            <div className="flex items-center gap-3">
-              <Avatar
-                name={email ? email.slice(0, 1).toUpperCase() : "P"}
-                className="bg-[#4DA6FF]/15 text-[#0A0F1A]"
-              />
-              <div>
-                <p className="text-sm font-semibold text-[#0A0F1A]">
-                  {email || "Connect Supabase auth"}
-                </p>
-                <p className="text-xs text-[rgba(10,15,26,0.5)]">creator workspace</p>
+        {!hideNavigation ? (
+          <div className="mt-auto pt-4">
+            <div className="flex items-center justify-between rounded-2xl border border-white/60 bg-white/70 p-3 backdrop-blur-xl">
+              <div className="flex items-center gap-3">
+                <Avatar
+                  name={email ? email.slice(0, 1).toUpperCase() : "P"}
+                  className="bg-[#4DA6FF]/15 text-[#0A0F1A]"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-[#0A0F1A]">
+                    {email || "Connect Supabase auth"}
+                  </p>
+                  <p className="text-xs text-[rgba(10,15,26,0.5)]">creator workspace</p>
+                </div>
               </div>
+              <Button isIconOnly variant="light" onPress={signOut} className="text-[#0A0F1A]">
+                <LogOut className="h-4 w-4" />
+              </Button>
             </div>
-            <Button isIconOnly variant="light" onPress={signOut} className="text-[#0A0F1A]">
-              <LogOut className="h-4 w-4" />
-            </Button>
           </div>
-        </div>
+        ) : null}
+
+        {sidebarFooter ? <div className="mt-auto pt-4">{sidebarFooter}</div> : null}
       </aside>
 
       <div className="relative z-10 flex min-h-screen flex-1 flex-col md:pl-[300px]">

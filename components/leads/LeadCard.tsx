@@ -186,9 +186,10 @@ export function LeadCard({
 
           {lead.google_maps_url ? (
             <Button
-              as={HeroLink}
+              as="a"
               href={lead.google_maps_url}
-              isExternal
+              target="_blank"
+              rel="noreferrer"
               size="sm"
               radius="full"
               variant="light"
