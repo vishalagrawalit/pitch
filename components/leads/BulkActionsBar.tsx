@@ -3,7 +3,7 @@
 import { Chip } from "@heroui/react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 
 interface BulkActionsBarProps {
   selectedCount: number;
@@ -31,11 +31,11 @@ export function BulkActionsBar({
   const allSelected = selectedCount === totalCount && totalCount > 0;
 
   return (
-    <div className="glass-panel flex flex-col gap-3 rounded-[24px] p-4 md:flex-row md:items-center md:justify-between">
+    <div className="pitch_glass-panel flex flex-col gap-3 rounded-[24px] p-4 md:flex-row md:items-center md:justify-between">
       <div className="flex items-center gap-3">
-        <Button radius="full" variant="light" onPress={allSelected ? onDeselectAll : onSelectAll}>
+        <PitchButton radius="full" variant="light" onPress={allSelected ? onDeselectAll : onSelectAll}>
           {allSelected ? "deselect all" : "select all"}
-        </Button>
+        </PitchButton>
         <Chip variant="flat">
           {selectedCount > 0
             ? `${selectedCount} of ${totalCount} selected`
@@ -46,7 +46,7 @@ export function BulkActionsBar({
       {selectedCount > 0 ? (
         <div className="flex flex-wrap gap-2">
           {hasWebsites ? (
-            <Button
+            <PitchButton
               color="secondary"
               radius="full"
               variant="flat"
@@ -54,9 +54,9 @@ export function BulkActionsBar({
               startContent={isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             >
               create pitch{selectedCount === 1 ? "" : "es"}
-            </Button>
+            </PitchButton>
           ) : null}
-          <Button
+          <PitchButton
             color="danger"
             radius="full"
             variant="flat"
@@ -64,7 +64,7 @@ export function BulkActionsBar({
             startContent={isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
           >
             delete
-          </Button>
+          </PitchButton>
         </div>
       ) : null}
     </div>

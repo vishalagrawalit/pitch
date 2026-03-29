@@ -5,9 +5,10 @@ import Link from "next/link";
 import { Card, CardBody, Pagination } from "@heroui/react";
 import { toast } from "sonner";
 
+import { PitchGenericLoader } from "@/components/generic-loader";
 import { SetupWarning } from "@/components/setup-warning";
-import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/fields";
+import { PitchButton } from "@/components/ui/button";
+import { PitchTextField } from "@/components/ui/fields";
 import { PitchCard } from "@/components/ui/pitch-card";
 import { canTransitionLeadStatus, type SavedLead } from "@/lib/leads";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -19,6 +20,7 @@ export default function PreviewsPage() {
   const [leads, setLeads] = useState<SavedLead[]>([]);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
   const pageSize = 9;
 
   useEffect(() => {
@@ -26,11 +28,18 @@ export default function PreviewsPage() {
     if (!client) return;
 
     async function load() {
+      setIsLoading(true);
+
       const {
         data: { user },
       } = await client.auth.getUser();
 
-      if (!user) return;
+      if (!user) {
+        setLeads([]);
+        setTotalCount(0);
+        setIsLoading(false);
+        return;
+      }
 
       setUserId(user.id);
 
@@ -51,11 +60,13 @@ export default function PreviewsPage() {
 
       if (error) {
         toast.error(error.message);
+        setIsLoading(false);
         return;
       }
 
       setLeads((data as SavedLead[]) ?? []);
       setTotalCount(count ?? 0);
+      setIsLoading(false);
     }
 
     void load();
@@ -115,7 +126,7 @@ export default function PreviewsPage() {
   return (
     <div className="space-y-6">
       <SetupWarning title="My pitches loads your leads with status beyond new and draft." />
-      <Card className="glass-panel rounded-[32px]">
+      <Card className="pitch_glass-panel rounded-[32px]">
         <CardBody className="gap-6 p-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
@@ -124,7 +135,7 @@ export default function PreviewsPage() {
                 every proposal preview in one place
               </h1>
             </div>
-            <TextField
+            <PitchTextField
               value={search}
               onValueChange={(value) => {
                 setSearch(value);
@@ -150,24 +161,28 @@ export default function PreviewsPage() {
             ) : null}
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {leads.map((lead) => (
-              <PitchCard
-                key={lead.id}
-                leadId={lead.id}
-                clientName={lead.business_name}
-                originalUrl={lead.website_url || "no website saved"}
-                status={lead.status}
-                updatedAt={lead.updated_at ?? lead.created_at}
-                locationText={lead.city || lead.address}
-                openHref={lead.preview_id ? `/manage/${lead.preview_id}` : undefined}
-                viewHref={lead.preview?.slug ? `/${lead.preview.slug}` : undefined}
-                createPitchHref={`/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`}
-                onStatusChange={handleStatusChange}
-                onDelete={() => handleDeleteLead(lead.id)}
-              />
-            ))}
-          </div>
+          {isLoading ? (
+            <PitchGenericLoader label="loading your pitches" compact />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {leads.map((lead) => (
+                <PitchCard
+                  key={lead.id}
+                  leadId={lead.id}
+                  clientName={lead.business_name}
+                  originalUrl={lead.website_url || "no website saved"}
+                  status={lead.status}
+                  updatedAt={lead.updated_at ?? lead.created_at}
+                  locationText={lead.city || lead.address}
+                  openHref={lead.preview_id ? `/manage/${lead.preview_id}` : undefined}
+                  viewHref={lead.preview?.slug ? `/${lead.preview.slug}` : undefined}
+                  createPitchHref={`/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`}
+                  onStatusChange={handleStatusChange}
+                  onDelete={() => handleDeleteLead(lead.id)}
+                />
+              ))}
+            </div>
+          )}
         </CardBody>
       </Card>
     </div>

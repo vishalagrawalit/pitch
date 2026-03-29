@@ -13,8 +13,9 @@ import {
 } from "@heroui/react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/fields";
+import { PitchGenericLoader } from "@/components/generic-loader";
+import { PitchButton } from "@/components/ui/button";
+import { PitchTextField } from "@/components/ui/fields";
 import { searchLeads } from "@/lib/api/serpapi";
 import type { SavedLead, SerpAPILead } from "@/lib/leads";
 import { SetupWarning } from "@/components/setup-warning";
@@ -246,7 +247,7 @@ export default function LeadsPage() {
     <div className="space-y-6">
       <SetupWarning title="Lead discovery uses your real `serpapi-google-maps` edge function and live `leads` table." />
 
-      <Card className="glass-panel rounded-[32px] border-white/60">
+      <Card className="pitch_glass-panel rounded-[32px] border-white/60">
         <CardBody className="gap-6 p-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -258,7 +259,7 @@ export default function LeadsPage() {
               </h1>
             </div>
             {tab === "search" && searchResults.length ? (
-              <Button
+              <PitchButton
                 color="primary"
                 radius="full"
                 variant="flat"
@@ -266,7 +267,7 @@ export default function LeadsPage() {
                 isLoading={isSaving}
               >
                 save all
-              </Button>
+              </PitchButton>
             ) : null}
           </div>
 
@@ -293,26 +294,26 @@ export default function LeadsPage() {
           {tab === "search" ? (
             <div className="space-y-6">
               <div className="flex flex-col gap-3 lg:flex-row">
-                <TextField
+                <PitchTextField
                   value={query}
                   onValueChange={setQuery}
                   placeholder="barbers in zaandam"
                   aria-label="search local businesses"
                 />
-                <Button
+                <PitchButton
                   color="primary"
                   radius="full"
                   onPress={runSearch}
                   isLoading={isSearching}
                 >
                   search
-                </Button>
+                </PitchButton>
               </div>
 
               {isSearching ? (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {Array.from({ length: 6 }).map((_, index) => (
-                    <Card key={index} className="glass-panel rounded-[28px] border-white/60">
+                    <Card key={index} className="pitch_glass-panel rounded-[28px] border-white/60">
                       <CardBody className="gap-4 p-5">
                         <Skeleton className="h-6 w-2/3 rounded-full" />
                         <Skeleton className="h-4 w-1/2 rounded-full" />
@@ -426,21 +427,25 @@ export default function LeadsPage() {
               )}
             </div>
           ) : (
-            <SavedLeadsList
-              leads={savedLeads}
-              totalCount={totalSavedLeads}
-              filters={filters}
-              onFiltersChange={setFilters}
-              sort={sort}
-              onSortChange={setSort}
-              cities={filterOptions.cities}
-              categories={filterOptions.categories}
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setCurrentPage}
-              onDeleteLead={handleDeleteLead}
-              onStatusChange={(leadId, status) => updateLeadStatus({ leadId, status })}
-            />
+            isLoading ? (
+              <PitchGenericLoader label="loading your saved leads" compact />
+            ) : (
+              <SavedLeadsList
+                leads={savedLeads}
+                totalCount={totalSavedLeads}
+                filters={filters}
+                onFiltersChange={setFilters}
+                sort={sort}
+                onSortChange={setSort}
+                cities={filterOptions.cities}
+                categories={filterOptions.categories}
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                onDeleteLead={handleDeleteLead}
+                onStatusChange={(leadId, status) => updateLeadStatus({ leadId, status })}
+              />
+            )
           )}
         </CardBody>
       </Card>

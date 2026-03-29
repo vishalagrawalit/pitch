@@ -6,9 +6,10 @@ import { Card, CardBody, Switch } from "@heroui/react";
 import { toast } from "sonner";
 
 import { EmailConnectionCard } from "@/components/email-connection-card";
+import { PitchGenericLoader } from "@/components/generic-loader";
 import { SetupWarning } from "@/components/setup-warning";
-import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/fields";
+import { PitchButton } from "@/components/ui/button";
+import { PitchTextField } from "@/components/ui/fields";
 import { useEmailConnections } from "@/hooks/useEmailConnections";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -30,6 +31,7 @@ export default function SettingsPage() {
   const searchParams = useSearchParams();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
+  const [isProfileLoading, setIsProfileLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
   const oauthProcessedRef = useRef(false);
   const {
@@ -47,9 +49,13 @@ export default function SettingsPage() {
     if (!client) return;
 
     async function load() {
+      setIsProfileLoading(true);
       const activeClient = client!;
       const { data: authData } = await activeClient.auth.getUser();
-      if (!authData.user) return;
+      if (!authData.user) {
+        setIsProfileLoading(false);
+        return;
+      }
 
       const { data, error } = await activeClient
         .from("profiles")
@@ -61,10 +67,12 @@ export default function SettingsPage() {
 
       if (error) {
         toast.error(error.message);
+        setIsProfileLoading(false);
         return;
       }
 
       setProfile(data as ProfileRow);
+      setIsProfileLoading(false);
     }
 
     void load();
@@ -118,12 +126,18 @@ export default function SettingsPage() {
     });
   }
 
+  const isPageLoading = isProfileLoading || isEmailLoading;
+
   return (
     <div className="space-y-6">
       <SetupWarning title="Supabase auth is required here, and gmail sending also needs Google OAuth secrets set in Supabase edge functions." />
 
-      <Card className="glass-panel rounded-[32px]">
+      <Card className="pitch_glass-panel rounded-[32px]">
         <CardBody className="gap-6 p-6">
+          {isPageLoading ? (
+            <PitchGenericLoader label="loading your settings" compact />
+          ) : (
+            <>
           <div>
             <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">creator profile</p>
             <h1 className="mt-2 text-3xl font-semibold">
@@ -132,43 +146,43 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <TextField
+            <PitchTextField
               label="full name"
               value={profile?.full_name ?? ""}
               onValueChange={(value) => updateField("full_name", value)}
             />
-            <TextField
+            <PitchTextField
               label="business name"
               value={profile?.business_name ?? ""}
               onValueChange={(value) => updateField("business_name", value)}
             />
-            <TextField
+            <PitchTextField
               label="tagline"
               value={profile?.tagline ?? ""}
               onValueChange={(value) => updateField("tagline", value)}
               className="md:col-span-2"
             />
-            <TextField
+            <PitchTextField
               label="public email"
               value={profile?.public_email ?? ""}
               onValueChange={(value) => updateField("public_email", value)}
             />
-            <TextField
+            <PitchTextField
               label="website"
               value={profile?.website_url ?? ""}
               onValueChange={(value) => updateField("website_url", value)}
             />
-            <TextField
+            <PitchTextField
               label="linkedin"
               value={profile?.linkedin_url ?? ""}
               onValueChange={(value) => updateField("linkedin_url", value)}
             />
-            <TextField
+            <PitchTextField
               label="twitter"
               value={profile?.twitter_url ?? ""}
               onValueChange={(value) => updateField("twitter_url", value)}
             />
-            <TextField
+            <PitchTextField
               label="instagram"
               value={profile?.instagram_url ?? ""}
               onValueChange={(value) => updateField("instagram_url", value)}
@@ -191,9 +205,11 @@ export default function SettingsPage() {
             onSendTest={handleSendTest}
           />
 
-          <Button color="primary" radius="full" isLoading={isPending} onPress={save}>
+          <PitchButton color="primary" radius="full" isLoading={isPending} onPress={save}>
             save settings
-          </Button>
+          </PitchButton>
+            </>
+          )}
         </CardBody>
       </Card>
     </div>

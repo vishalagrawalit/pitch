@@ -12,7 +12,7 @@ import {
   useTransform,
 } from "framer-motion";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const steps = [
@@ -518,7 +518,7 @@ function Hero() {
                     <span className="h-1.5 w-1.5 rounded-full bg-[#4DA6FF]" />
                     ready to scan
                   </div>
-                  <Button
+                  <PitchButton
                     color="primary"
                     radius="full"
                     isLoading={isPending}
@@ -526,7 +526,7 @@ function Hero() {
                     className="h-12 px-6"
                   >
                     Start rebuilding
-                  </Button>
+                  </PitchButton>
                 </div>
               </div>
             </motion.div>

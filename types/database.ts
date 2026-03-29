@@ -42,7 +42,9 @@ export type Database = {
           scraped_content: Json | null;
           processed_schema: Json | null;
           generated_landing_page_data: Json | null;
-          saved_landing_page_prompt: string | null;
+          generated_landing_page_code: string | null;
+          style_brief: string | null;
+          selected_style: Json | null;
           brand_colors: Json | null;
           status: "draft" | "sent" | "feedback_received";
           created_at: string;

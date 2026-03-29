@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 
+import { PitchGenericLoader } from "@/components/generic-loader";
+
 export default function LegacyPreviewRedirectPage() {
   const params = useParams<{ slug: string }>();
   const router = useRouter();
@@ -19,5 +21,9 @@ export default function LegacyPreviewRedirectPage() {
     router.replace(`/${userPrefix}/${clientSlug}`);
   }, [params.slug, router]);
 
-  return null;
+  return (
+    <main className="min-h-screen bg-[#F7FAFF] p-4 md:p-6">
+      <PitchGenericLoader label="opening your preview" />
+    </main>
+  );
 }

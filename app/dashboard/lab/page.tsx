@@ -10,8 +10,8 @@ import {
 import { toast } from "sonner";
 
 import { SetupWarning } from "@/components/setup-warning";
-import { Button } from "@/components/ui/button";
-import { LargeTextAreaField, TextAreaField, TextField } from "@/components/ui/fields";
+import { PitchButton } from "@/components/ui/button";
+import { PitchLargeTextAreaField, PitchTextAreaField, PitchTextField } from "@/components/ui/fields";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { invokeWithAuth, readFunctionError } from "@/lib/supabase/invoke";
 
@@ -112,7 +112,7 @@ export default function FunctionLabPage() {
     <div className="space-y-6">
       <SetupWarning title="Function Lab hits your real `firecrawl-scrape` and `process-content` edge functions." />
 
-      <Card className="glass-panel min-h-[calc(100vh-12rem)] rounded-[32px]">
+      <Card className="pitch_glass-panel min-h-[calc(100vh-12rem)] rounded-[32px]">
         <CardBody className="flex h-full min-h-[calc(100vh-12rem)] flex-col gap-6 p-6">
           <div>
             <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">function lab</p>
@@ -134,17 +134,17 @@ export default function FunctionLabPage() {
           {tab === "scrape" ? (
             <div className="flex min-h-0 flex-1 flex-col gap-4">
               <div className="flex flex-col gap-3 md:flex-row md:items-end">
-                <TextField
+                <PitchTextField
                   label="website url"
                   value={url}
                   onValueChange={setUrl}
                   className="flex-1"
                 />
-                <Button color="primary" radius="full" isLoading={isPending} onPress={runScrape} className="md:self-end">
+                <PitchButton color="primary" radius="full" isLoading={isPending} onPress={runScrape} className="md:self-end">
                   run scrape
-                </Button>
+                </PitchButton>
               </div>
-              <LargeTextAreaField
+              <PitchLargeTextAreaField
                 label="scrape response"
                 value={scrapeJson}
                 onValueChange={setScrapeJson}
@@ -152,13 +152,13 @@ export default function FunctionLabPage() {
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
-              <TextField
+              <PitchTextField
                 label="brand colors"
                 description="comma-separated hex values"
                 value={brandColors}
                 onValueChange={setBrandColors}
               />
-              <TextAreaField
+              <PitchTextAreaField
                 label="custom input"
                 description="paste raw markdown or edited website copy here"
                 minRows={10}
@@ -168,7 +168,7 @@ export default function FunctionLabPage() {
                   input: "whitespace-pre-wrap break-all font-mono text-sm",
                 }}
               />
-              <TextAreaField
+              <PitchTextAreaField
                 label="scraped content json"
                 description="optional: paste the scrape output if you want richer ai context"
                 minRows={12}
@@ -178,10 +178,10 @@ export default function FunctionLabPage() {
                   input: "whitespace-pre-wrap break-all font-mono text-sm",
                 }}
               />
-              <Button color="primary" radius="full" isLoading={isPending} onPress={runProcessing}>
+              <PitchButton color="primary" radius="full" isLoading={isPending} onPress={runProcessing}>
                 run ai processing
-              </Button>
-              <LargeTextAreaField
+              </PitchButton>
+              <PitchLargeTextAreaField
                 label="ai response"
                 value={processJson}
                 onValueChange={setProcessJson}

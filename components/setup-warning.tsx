@@ -8,7 +8,7 @@ export function SetupWarning({ title }: { title: string }) {
   if (isSupabaseConfigured()) return null;
 
   return (
-    <Card className="glass-panel border-amber-300/40 bg-amber-50/70">
+    <Card className="pitch_glass-panel border-amber-300/40 bg-amber-50/70">
       <CardBody className="gap-3">
         <Chip color="warning" variant="flat" className="w-fit">
           setup needed

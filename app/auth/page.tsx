@@ -8,8 +8,8 @@ import { Tab, Tabs } from "@heroui/react";
 import { toast } from "sonner";
 
 import { SetupWarning } from "@/components/setup-warning";
-import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/fields";
+import { PitchButton } from "@/components/ui/button";
+import { PitchTextField } from "@/components/ui/fields";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type AuthMode = "signin" | "signup";
@@ -276,7 +276,7 @@ export default function AuthPage() {
                   className="mt-6 space-y-4"
                 >
                   {mode === "signup" ? (
-                    <TextField
+                    <PitchTextField
                       label="full name"
                       aria-label="full name"
                       placeholder="enter your full name"
@@ -286,7 +286,7 @@ export default function AuthPage() {
                     />
                   ) : null}
 
-                  <TextField
+                  <PitchTextField
                     type="email"
                     label="email"
                     aria-label="email"
@@ -296,7 +296,7 @@ export default function AuthPage() {
                     classNames={{ inputWrapper: "bg-white" }}
                   />
 
-                  <TextField
+                  <PitchTextField
                     type="password"
                     label="password"
                     aria-label="password"
@@ -308,7 +308,7 @@ export default function AuthPage() {
                 </motion.div>
               </AnimatePresence>
 
-              <Button
+              <PitchButton
                 color="primary"
                 radius="full"
                 size="lg"
@@ -317,7 +317,7 @@ export default function AuthPage() {
                 className="mt-6 h-12 w-full bg-[#4DA6FF] text-slate-950"
               >
                 {mode === "signin" ? "sign in" : "create account"}
-              </Button>
+              </PitchButton>
 
               <p className="mt-6 text-sm leading-7 text-[rgba(10,15,26,0.54)]">
                 {mode === "signin"

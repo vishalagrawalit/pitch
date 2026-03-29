@@ -31,7 +31,7 @@ export function PitchTemplateCard({
     <button type="button" onClick={onPress} className="text-left">
       <Card
         className={cn(
-          "glass-panel overflow-hidden border-white/50 transition-all duration-200 hover:-translate-y-1",
+          "pitch_glass-panel overflow-hidden border-white/50 transition-all duration-200 hover:-translate-y-1",
           active && "ring-2 ring-primary shadow-lg shadow-primary/20",
         )}
       >

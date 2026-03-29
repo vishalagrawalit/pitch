@@ -4,7 +4,7 @@ import { Select, SelectItem } from "@heroui/react";
 import type { Selection } from "@heroui/react";
 import { ChevronDown, X } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 import type { LeadFilters, LeadSort } from "@/lib/leads";
 
 interface LeadFiltersProps {
@@ -138,7 +138,7 @@ export function LeadFiltersBar({
       />
 
       {hasFilters ? (
-        <Button
+        <PitchButton
           className="xl:justify-self-start"
           radius="full"
           variant="light"
@@ -146,7 +146,7 @@ export function LeadFiltersBar({
           onPress={() => onFiltersChange({})}
         >
           clear
-        </Button>
+        </PitchButton>
       ) : null}
     </div>
   );

@@ -6,7 +6,6 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Avatar,
   Chip,
-  Spinner,
 } from "@heroui/react";
 import {
   FlaskConical,
@@ -18,7 +17,8 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
+import { PitchGenericLoader } from "@/components/generic-loader";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -146,14 +146,8 @@ export function DashboardShell({
 
   if (!ready) {
     return (
-      <div
-        className="flex min-h-screen items-center justify-center bg-[#F7FAFF]"
-        style={{
-          fontFamily:
-            'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        }}
-      >
-        <Spinner color="primary" size="lg" />
+      <div className="min-h-screen bg-[#F7FAFF] p-4 md:p-6">
+        <PitchGenericLoader label="opening your workspace" />
       </div>
     );
   }
@@ -233,9 +227,9 @@ export function DashboardShell({
                   <p className="text-xs text-[rgba(10,15,26,0.5)]">creator workspace</p>
                 </div>
               </div>
-              <Button isIconOnly variant="light" onPress={signOut} className="text-[#0A0F1A]">
+              <PitchButton isIconOnly variant="light" onPress={signOut} className="text-[#0A0F1A]">
                 <LogOut className="h-4 w-4" />
-              </Button>
+              </PitchButton>
             </div>
           </div>
         ) : null}
@@ -245,14 +239,14 @@ export function DashboardShell({
 
       <div className="relative z-10 flex min-h-screen flex-1 flex-col md:pl-[300px]">
         <header className="sticky top-0 z-30 flex justify-end px-4 pb-3 pt-4 md:px-6">
-          <Button
+          <PitchButton
             isIconOnly
             variant="light"
             className="border border-white/60 bg-[rgba(255,255,255,0.55)] backdrop-blur-2xl md:hidden"
             onPress={() => setMenuOpen((open) => !open)}
           >
             <Menu className="h-5 w-5" />
-          </Button>
+          </PitchButton>
         </header>
         <main className="flex-1 px-4 pb-10 md:px-6">
           <div className="mx-auto w-full max-w-[1200px]">{children}</div>

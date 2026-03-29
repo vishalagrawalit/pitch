@@ -5,19 +5,19 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-type HorizontalScrollProps = {
+type PitchHorizontalScrollProps = {
   children: ReactNode;
   className?: string;
   contentClassName?: string;
   step?: number;
 };
 
-export function HorizontalScroll({
+export function PitchHorizontalScroll({
   children,
   className,
   contentClassName,
   step = 320,
-}: HorizontalScrollProps) {
+}: PitchHorizontalScrollProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {

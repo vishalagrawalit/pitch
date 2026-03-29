@@ -4,19 +4,19 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
 
-type RevealProps = {
+type PitchRevealProps = {
   children: ReactNode;
   className?: string;
   delay?: number;
 };
 
-type GlassPanelProps = {
+type PitchGlassPanelProps = {
   children: ReactNode;
   className?: string;
   variant?: "default" | "strong";
 };
 
-type MagneticLinkProps = {
+type PitchMagneticLinkProps = {
   children: ReactNode;
   href: string;
   className?: string;
@@ -26,7 +26,7 @@ function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
-export function AmbientBackground() {
+export function PitchAmbientBackground() {
   return (
     <>
       <div className="absolute inset-0 bg-[linear-gradient(180deg,#EAF4FF_0%,#F7FAFF_52%,#F5EFE6_100%)]" />
@@ -56,7 +56,7 @@ export function AmbientBackground() {
   );
 }
 
-export function Reveal({ children, className, delay = 0 }: RevealProps) {
+export function PitchReveal({ children, className, delay = 0 }: PitchRevealProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -70,7 +70,7 @@ export function Reveal({ children, className, delay = 0 }: RevealProps) {
   );
 }
 
-export function GlassPanel({ children, className, variant = "default" }: GlassPanelProps) {
+export function PitchGlassPanel({ children, className, variant = "default" }: PitchGlassPanelProps) {
   return (
     <div
       className={cn(
@@ -86,7 +86,7 @@ export function GlassPanel({ children, className, variant = "default" }: GlassPa
   );
 }
 
-export function MagneticLink({ children, href, className }: MagneticLinkProps) {
+export function PitchMagneticLink({ children, href, className }: PitchMagneticLinkProps) {
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const springX = useSpring(x, { stiffness: 180, damping: 16, mass: 0.35 });

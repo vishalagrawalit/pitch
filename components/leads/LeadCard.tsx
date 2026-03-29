@@ -14,8 +14,8 @@ import {
   Star,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { TextAreaField } from "@/components/ui/fields";
+import { PitchButton } from "@/components/ui/button";
+import { PitchTextAreaField } from "@/components/ui/fields";
 import { ShowcaseCard, ShowcaseCardBody, ShowcaseCardMedia } from "@/components/ui/showcase-card";
 import type { SerpAPILead } from "@/lib/leads";
 
@@ -145,7 +145,7 @@ export function LeadCard({
                 </div>
               ) : null}
             </div>
-            <TextAreaField
+            <PitchTextAreaField
               label="extra details for ai"
               placeholder="add anything useful here: services, vibe, pricing hints, what they’re known for, anything you noticed on maps or instagram..."
               minRows={4}
@@ -157,7 +157,7 @@ export function LeadCard({
 
         <div className="mt-auto flex flex-wrap gap-2">
           {!isSaved && onSave ? (
-            <Button
+            <PitchButton
               color="primary"
               variant="flat"
               size="sm"
@@ -167,11 +167,11 @@ export function LeadCard({
               startContent={isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bookmark className="h-4 w-4" />}
             >
               save
-            </Button>
+            </PitchButton>
           ) : null}
 
           {onCreatePitch ? (
-            <Button
+            <PitchButton
               color="secondary"
               variant="flat"
               size="sm"
@@ -181,11 +181,11 @@ export function LeadCard({
               startContent={isCreatingPitch ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             >
               {hasWebsite ? "create pitch" : "create from maps"}
-            </Button>
+            </PitchButton>
           ) : null}
 
           {lead.google_maps_url ? (
-            <Button
+            <PitchButton
               as="a"
               href={lead.google_maps_url}
               target="_blank"
@@ -196,7 +196,7 @@ export function LeadCard({
               startContent={<ExternalLink className="h-4 w-4" />}
             >
               maps
-            </Button>
+            </PitchButton>
           ) : null}
         </div>
       </ShowcaseCardBody>

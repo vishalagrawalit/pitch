@@ -15,7 +15,7 @@ type FieldShellProps = {
   children: ReactNode;
 };
 
-function FieldShell({ label, description, className, children }: FieldShellProps) {
+function PitchFieldShell({ label, description, className, children }: FieldShellProps) {
   return (
     <div className={cn("space-y-2", className)}>
       {label ? <p className="text-sm text-[rgba(10,15,26,0.52)]">{label}</p> : null}
@@ -25,7 +25,7 @@ function FieldShell({ label, description, className, children }: FieldShellProps
   );
 }
 
-export function TextField({
+export function PitchTextField({
   label,
   description,
   className,
@@ -35,7 +35,7 @@ export function TextField({
   ...props
 }: HeroInputProps) {
   return (
-    <FieldShell label={label} description={description} className={className}>
+    <PitchFieldShell label={label} description={description} className={className}>
       <HeroInput
         {...props}
         variant={variant ?? "bordered"}
@@ -57,11 +57,11 @@ export function TextField({
           description: "hidden",
         }}
       />
-    </FieldShell>
+    </PitchFieldShell>
   );
 }
 
-export function TextAreaField({
+export function PitchTextAreaField({
   label,
   description,
   className,
@@ -71,7 +71,7 @@ export function TextAreaField({
   ...props
 }: HeroTextareaProps) {
   return (
-    <FieldShell label={label} description={description} className={className}>
+    <PitchFieldShell label={label} description={description} className={className}>
       <HeroTextarea
         {...props}
         variant={variant ?? "bordered"}
@@ -92,18 +92,18 @@ export function TextAreaField({
           description: "hidden",
         }}
       />
-    </FieldShell>
+    </PitchFieldShell>
   );
 }
 
-export function LargeTextAreaField({
+export function PitchLargeTextAreaField({
   className,
   classNames,
   minRows,
   ...props
 }: HeroTextareaProps) {
   return (
-    <TextAreaField
+    <PitchTextAreaField
       {...props}
       minRows={minRows ?? 22}
       className={cn("flex-1", className)}

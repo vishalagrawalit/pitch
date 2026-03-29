@@ -8,15 +8,15 @@ import {
   CardBody,
   Chip,
   Progress,
-  Spinner,
 } from "@heroui/react";
 import { toast } from "sonner";
 
+import { PitchGenericLoader } from "@/components/generic-loader";
 import { SetupWarning } from "@/components/setup-warning";
 import { dashboardOverviewQueryKey } from "@/hooks/useDashboardOverview";
-import { Button } from "@/components/ui/button";
-import { LargeTextAreaField, TextAreaField, TextField } from "@/components/ui/fields";
-import { HorizontalScroll } from "@/components/ui/horizontal-scroll";
+import { PitchButton } from "@/components/ui/button";
+import { PitchLargeTextAreaField, PitchTextAreaField, PitchTextField } from "@/components/ui/fields";
+import { PitchHorizontalScroll } from "@/components/ui/horizontal-scroll";
 import {
   getPitchFont,
   getPitchPalette,
@@ -31,10 +31,15 @@ import {
   type PitchFontId,
   type PitchPaletteId,
 } from "@/lib/pitch-data";
-import { appEnv } from "@/lib/env";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { invokeWithAuth } from "@/lib/supabase/invoke";
 import { slugify } from "@/lib/utils";
+
+const pitchSteps = [
+  { number: 1, label: "source" },
+  { number: 2, label: "style" },
+  { number: 3, label: "review" },
+] as const;
 
 function readMapsDraft(contextKey: string | null) {
   if (!contextKey || typeof window === "undefined") {
@@ -55,18 +60,6 @@ function readMapsDraft(contextKey: string | null) {
   } catch {
     return { sourceText: "", googleMapsUrl: null as string | null };
   }
-}
-
-function extractMarkdownPreview(scrapedContent: Record<string, unknown> | null) {
-  const markdown = typeof scrapedContent?.markdown === "string" ? scrapedContent.markdown : "";
-  return markdown.slice(0, 2500);
-}
-
-function extractDetectedColors(scrapedContent: Record<string, unknown> | null) {
-  const branding = scrapedContent?.branding;
-  if (!branding || typeof branding !== "object") return [];
-  const colors = (branding as { colors?: unknown }).colors;
-  return Array.isArray(colors) ? colors.filter((value) => typeof value === "string") : [];
 }
 
 function normalizeWebsiteUrl(value: string) {
@@ -90,7 +83,7 @@ function getCompanyFromWebsite(value: string) {
 }
 
 type LeadSourceRow = {
-  scraped_content?: Record<string, unknown> | null;
+  preview_id?: string | null;
   status?: "new" | "draft" | "pitched" | "converted";
 };
 
@@ -98,6 +91,8 @@ type ProcessContentPayload = {
   scrapedContent?: Record<string, unknown>;
   brandColors?: string[];
   customInput?: string;
+  creativeBrief?: string;
+  mode?: "brief_only" | "landing_page_only" | "full";
   designPreferences?: {
     paletteName?: string;
     fontFamilyName?: string;
@@ -109,41 +104,22 @@ type ProcessContentPayload = {
 };
 
 type ProcessContentResult = {
-  schema?: Record<string, unknown> | null;
+  code?: string;
   creativeBriefRequest?: string;
   creativeBrief?: string;
 };
 
-type ProcessContentStreamEvent =
-  | {
-      type: "status";
-      stage: string;
-      message: string;
-    }
-  | {
-      type: "creativeBriefRequest";
-      value: string;
-    }
-  | {
-      type: "creativeBrief";
-      value: string;
-    }
-  | {
-      type: "previewCodeChunk";
-      value: string;
-    }
-  | {
-      type: "result";
-      payload: {
-        schema?: Record<string, unknown> | null;
-        creativeBriefRequest?: string;
-        creativeBrief?: string;
-      };
-    }
-  | {
-      type: "error";
-      message: string;
-    };
+type SavedStyleSelection = {
+  paletteId: PitchPaletteId;
+  paletteName: string;
+  fontId: PitchFontId;
+  fontName: string;
+  philosophyId: DesignPhilosophyId;
+  philosophyName: string;
+  motionId: MotionPrincipleId;
+  motionName: string;
+  notes: string;
+};
 
 const cleanTextareaClasses = {
   label: "mb-2 text-sm text-[rgba(10,15,26,0.52)]",
@@ -332,96 +308,18 @@ function getPreviewVisual(
   return styles[id] ?? fallback;
 }
 
-async function invokeProcessContentStream(
-  sessionToken: string,
+async function invokeProcessContent(
+  client: ReturnType<typeof createSupabaseBrowserClient>,
+  functionName: string,
   payload: ProcessContentPayload,
-  onEvent: (event: ProcessContentStreamEvent) => void,
 ) {
-  const response = await fetch(`${appEnv.supabaseUrl}/functions/v1/process-content`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${sessionToken}`,
-      apikey: appEnv.supabasePublishableKey,
-      "Content-Type": "application/json",
-      Accept: "application/x-ndjson",
-    },
-    body: JSON.stringify({
-      ...payload,
-      stream: true,
-    }),
-  });
+  const { data, error } = await invokeWithAuth<ProcessContentResult>(client, functionName, payload);
 
-  if (!response.ok) {
-    let message = "AI processing failed.";
-
-    try {
-      const data = (await response.json()) as { error?: string };
-      if (data?.error) {
-        message = data.error;
-      }
-    } catch {
-      const text = await response.text();
-      if (text.trim()) {
-        message = text;
-      }
-    }
-
-    throw new Error(message);
+  if (error) {
+    throw new Error(error.message);
   }
 
-  if (!response.body) {
-    throw new Error("streaming response was empty.");
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let resultPayload: ProcessContentResult | null = null;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-
-      const event = JSON.parse(trimmed) as ProcessContentStreamEvent;
-      onEvent(event);
-
-      if (event.type === "result") {
-        resultPayload = event.payload;
-      }
-
-      if (event.type === "error") {
-        throw new Error(event.message);
-      }
-    }
-  }
-
-  const finalLine = buffer.trim();
-  if (finalLine) {
-    const event = JSON.parse(finalLine) as ProcessContentStreamEvent;
-    onEvent(event);
-
-    if (event.type === "result") {
-      resultPayload = event.payload;
-    }
-
-    if (event.type === "error") {
-      throw new Error(event.message);
-    }
-  }
-
-  if (!resultPayload) {
-    throw new Error("stream finished before the landing page data was returned.");
-  }
-
-  return resultPayload;
+  return data ?? null;
 }
 
 function NewPitchContent() {
@@ -430,8 +328,11 @@ function NewPitchContent() {
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const autoStartHandledRef = useRef(false);
+  const draftPreviewLoadedRef = useRef<string | null>(null);
+  const scrapeRequestLockRef = useRef(false);
   const [step, setStep] = useState(1);
   const leadId = searchParams.get("leadId");
+  const previewId = searchParams.get("previewId");
   const source = searchParams.get("source");
   const contextKey = searchParams.get("contextKey");
   const autoStart = searchParams.get("autostart");
@@ -443,18 +344,17 @@ function NewPitchContent() {
   const [scrapedContent, setScrapedContent] = useState<Record<string, unknown> | null>(null);
   const [processedSchema, setProcessedSchema] = useState<Record<string, unknown> | null>(null);
   const [generatedLandingPageData, setGeneratedLandingPageData] = useState<Record<string, unknown> | null>(null);
-  const [creativeBriefRequest, setCreativeBriefRequest] = useState("");
   const [creativeBrief, setCreativeBrief] = useState("");
-  const [streamedLandingPageCode, setStreamedLandingPageCode] = useState("");
-  const [streamStatusMessages, setStreamStatusMessages] = useState<string[]>([]);
-  const [activeStreamStage, setActiveStreamStage] = useState("");
+  const [draftPreviewId, setDraftPreviewId] = useState<string | null>(previewId);
+  const [generatedLandingPageCode, setGeneratedLandingPageCode] = useState("");
+  const [isGeneratingStyleBrief, setIsGeneratingStyleBrief] = useState(false);
   const [selectedPalette, setSelectedPalette] = useState<PitchPaletteId>("sunset-glow");
   const [selectedFont, setSelectedFont] = useState<PitchFontId>("space-grotesk");
   const [selectedPhilosophy, setSelectedPhilosophy] =
     useState<DesignPhilosophyId>("premium-minimal");
   const [selectedMotion, setSelectedMotion] = useState<MotionPrincipleId>("crisp-spring");
   const [aiNotes, setAiNotes] = useState("");
-  const [isGeneratingLandingPage, setIsGeneratingLandingPage] = useState(false);
+  const [isFetchingSource, setIsFetchingSource] = useState(false);
   const [isPending, startTransition] = useTransition();
   const isMapsFlow = source === "maps";
 
@@ -462,8 +362,6 @@ function NewPitchContent() {
   const font = getPitchFont(selectedFont);
   const philosophy = getDesignPhilosophy(selectedPhilosophy);
   const motion = getMotionPrinciple(selectedMotion);
-  const scrapedPreview = isMapsFlow ? mapsSourceText : extractMarkdownPreview(scrapedContent);
-  const detectedColors = extractDetectedColors(scrapedContent);
   const visibleDesignPhilosophies = designPhilosophies.slice(0, 5);
   const visibleMotionPrinciples = motionPrinciples.slice(0, 5);
   const selectedCursor = useMemo(
@@ -475,6 +373,21 @@ function NewPitchContent() {
       (combo) => combo.paletteId === selectedPalette && combo.fontId === selectedFont,
     )?.id ?? null;
 
+  const selectedStyleSummary: SavedStyleSelection = useMemo(
+    () => ({
+      paletteId: palette.id,
+      paletteName: palette.name,
+      fontId: font.id,
+      fontName: font.name,
+      philosophyId: philosophy.id,
+      philosophyName: philosophy.name,
+      motionId: motion.id,
+      motionName: motion.name,
+      notes: aiNotes,
+    }),
+    [aiNotes, font.id, font.name, motion.id, motion.name, palette.id, palette.name, philosophy.id, philosophy.name],
+  );
+
   useEffect(() => {
     if (company.trim() || !website.trim()) return;
     const derivedCompany = getCompanyFromWebsite(website);
@@ -483,27 +396,64 @@ function NewPitchContent() {
     }
   }, [company, website]);
 
-  const saveLeadDraftSource = useCallback(async (sourceData: Record<string, unknown>) => {
-    if (!leadId) return;
+  useEffect(() => {
+    if (!previewId || draftPreviewLoadedRef.current === previewId) return;
 
     const client = supabase;
     if (!client) return;
 
-    const { error } = await client
-      .from("leads")
-      .update({
-        status: "draft",
-        scraped_content: sourceData,
-      } as never)
-      .eq("id", leadId)
-      .in("status", ["new", "draft"]);
+    draftPreviewLoadedRef.current = previewId;
 
-    if (error) {
-      toast.error(error.message);
-    }
-  }, [leadId, supabase]);
+    void (async () => {
+      const {
+        data: { user },
+      } = await client.auth.getUser();
+
+      if (!user) return;
+
+      const { data, error } = await client
+        .from("client_previews")
+        .select(
+          "id, client_name, original_url, scraped_content, generated_landing_page_data, generated_landing_page_code, processed_schema, style_brief, selected_style, brand_colors, template_id",
+        )
+        .eq("id", previewId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (error || !data) {
+        return;
+      }
+
+      const savedStyle = (data.selected_style ?? null) as SavedStyleSelection | null;
+
+      setDraftPreviewId(data.id);
+      setCompany(data.client_name ?? "");
+      setWebsite(data.original_url ?? "");
+      setScrapedContent((data.scraped_content as Record<string, unknown> | null) ?? null);
+      setCreativeBrief(data.style_brief ?? "");
+      setGeneratedLandingPageCode(data.generated_landing_page_code ?? "");
+      setGeneratedLandingPageData((data.generated_landing_page_data as Record<string, unknown> | null) ?? null);
+      setProcessedSchema((data.processed_schema as Record<string, unknown> | null) ?? null);
+
+      if (savedStyle) {
+        setSelectedPalette(savedStyle.paletteId);
+        setSelectedFont(savedStyle.fontId);
+        setSelectedPhilosophy(savedStyle.philosophyId);
+        setSelectedMotion(savedStyle.motionId);
+        setAiNotes(savedStyle.notes ?? "");
+      }
+
+      if (data.style_brief) {
+        setStep(3);
+      }
+    })();
+  }, [previewId, supabase]);
 
   const goToScrapeReview = useCallback(() => {
+    if (scrapeRequestLockRef.current || isFetchingSource || isPending) {
+      return;
+    }
+
     const client = supabase;
     if (!client) {
       toast.error("add Supabase env values first.");
@@ -525,87 +475,99 @@ function NewPitchContent() {
       return;
     }
 
+    scrapeRequestLockRef.current = true;
+    setIsFetchingSource(true);
+
     startTransition(async () => {
-      if (isMapsFlow) {
-        const mapsPayload = {
-          source: "google-maps",
-          markdown: mapsSourceText,
-          metadata: {
-            source_url: mapsSourceUrl,
-          },
-        };
-        setScrapedContent(mapsPayload);
-        await saveLeadDraftSource(mapsPayload);
-        setStep(2);
-        return;
-      }
+      try {
+        if (isMapsFlow) {
+          const mapsPayload = {
+            source: "google-maps",
+            markdown: mapsSourceText,
+            metadata: {
+              source_url: mapsSourceUrl,
+            },
+          };
+          setScrapedContent(mapsPayload);
+          setStep(2);
+          return;
+        }
 
-      const {
-        data: { user },
-      } = await client.auth.getUser();
+        const {
+          data: { user },
+        } = await client.auth.getUser();
 
-      if (user) {
-        if (leadId) {
-          const { data: leadSourceData, error: leadSourceError } = await client
-            .from("leads")
-            .select("scraped_content, status")
-            .eq("id", leadId)
+        if (user) {
+          if (leadId) {
+            const { data: leadSourceData, error: leadSourceError } = await client
+              .from("leads")
+              .select("preview_id, status")
+              .eq("id", leadId)
+              .eq("user_id", user.id)
+              .maybeSingle();
+
+            const leadSourceRow = leadSourceData as LeadSourceRow | null;
+
+            if (!leadSourceError && leadSourceRow?.preview_id) {
+              const { data: linkedPreview, error: linkedPreviewError } = await client
+                .from("client_previews")
+                .select("scraped_content")
+                .eq("id", leadSourceRow.preview_id)
+                .eq("user_id", user.id)
+                .maybeSingle();
+
+              const linkedPreviewRow = linkedPreview as { scraped_content?: unknown } | null;
+
+              if (!linkedPreviewError && linkedPreviewRow?.scraped_content) {
+                setScrapedContent(linkedPreviewRow.scraped_content as Record<string, unknown>);
+                setDraftPreviewId(leadSourceRow.preview_id);
+                setStep(2);
+                toast.success("we found saved source data on this preview, so we reused it.");
+                return;
+              }
+            }
+          }
+
+          const { data: existingPreview, error: existingPreviewError } = await client
+            .from("client_previews")
+            .select("scraped_content")
             .eq("user_id", user.id)
+            .eq("original_url", website)
+            .not("scraped_content", "is", null)
+            .order("created_at", { ascending: false })
+            .limit(1)
             .maybeSingle();
 
-          const leadSourceRow = leadSourceData as LeadSourceRow | null;
+          const existingPreviewRow = existingPreview as { scraped_content?: unknown } | null;
 
-          if (!leadSourceError && leadSourceRow?.scraped_content) {
-            setScrapedContent(leadSourceRow.scraped_content);
-            if (leadSourceRow.status === "new") {
-              await saveLeadDraftSource(leadSourceRow.scraped_content);
-            }
+          if (!existingPreviewError && existingPreviewRow?.scraped_content) {
+            setScrapedContent(existingPreviewRow.scraped_content as Record<string, unknown>);
             setStep(2);
-            toast.success("we found saved source data on this lead, so we reused it.");
+            toast.success("we found an existing scrape in your database, so we reused it.");
             return;
           }
         }
 
-        const { data: existingPreview, error: existingPreviewError } = await client
-          .from("client_previews")
-          .select("scraped_content")
-          .eq("user_id", user.id)
-          .eq("original_url", website)
-          .not("scraped_content", "is", null)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        const scrapeResult = await invokeWithAuth(client, "firecrawl-scrape", {
+          url: website,
+          options: { formats: ["markdown", "html"] },
+        });
 
-        const existingPreviewRow = existingPreview as { scraped_content?: unknown } | null;
-
-        if (!existingPreviewError && existingPreviewRow?.scraped_content) {
-          setScrapedContent(existingPreviewRow.scraped_content as Record<string, unknown>);
-          await saveLeadDraftSource(existingPreviewRow.scraped_content as Record<string, unknown>);
-          setStep(2);
-          toast.success("we found an existing scrape in your database, so we reused it.");
+        if (scrapeResult.error) {
+          toast.error(scrapeResult.error.message);
           return;
         }
-      }
 
-      const scrapeResult = await invokeWithAuth(client, "firecrawl-scrape", {
-        url: website,
-        options: { formats: ["markdown", "html"] },
-      });
-
-      if (scrapeResult.error) {
-        toast.error(scrapeResult.error.message);
-        return;
+        const scrapePayload = (scrapeResult.data as Record<string, unknown> | null) ?? null;
+        setScrapedContent(scrapePayload);
+        setStep(2);
+        toast.success("site data scraped. styling is ready for you now.");
+      } finally {
+        setIsFetchingSource(false);
+        scrapeRequestLockRef.current = false;
       }
-
-      const scrapePayload = (scrapeResult.data as Record<string, unknown> | null) ?? null;
-      setScrapedContent(scrapePayload);
-      if (scrapePayload) {
-        await saveLeadDraftSource(scrapePayload);
-      }
-      setStep(2);
-      toast.success("site data scraped. take a look before we style it.");
     });
-  }, [company, isMapsFlow, leadId, mapsSourceText, mapsSourceUrl, saveLeadDraftSource, supabase, website]);
+  }, [company, isFetchingSource, isMapsFlow, isPending, leadId, mapsSourceText, mapsSourceUrl, supabase, website]);
 
   useEffect(() => {
     if (autoStart !== "website" || autoStartHandledRef.current) return;
@@ -615,24 +577,7 @@ function NewPitchContent() {
     goToScrapeReview();
   }, [autoStart, company, goToScrapeReview, isPending, step, website]);
 
-  function goToDesignStep() {
-    if (!scrapedPreview.trim()) {
-      toast.error("there isn’t enough source data yet.");
-      return;
-    }
-
-    setStep(3);
-  }
-
-  function generateLandingPage() {
-    const client = supabase;
-    if (!client) {
-      toast.error("add Supabase env values first.");
-      return;
-    }
-
-    setIsGeneratingLandingPage(true);
-
+  const buildProcessPayload = useCallback((): ProcessContentPayload => {
     const customInput = [
       isMapsFlow ? mapsSourceText : null,
       aiNotes.trim() ? `user notes for the landing page:\n${aiNotes.trim()}` : null,
@@ -640,7 +585,7 @@ function NewPitchContent() {
       .filter(Boolean)
       .join("\n\n");
 
-    const requestPayload: ProcessContentPayload = {
+    return {
       scrapedContent: isMapsFlow ? undefined : scrapedContent ?? undefined,
       customInput: customInput || undefined,
       brandColors: palette.colors,
@@ -653,86 +598,176 @@ function NewPitchContent() {
         userNotes: aiNotes,
       },
     };
+  }, [
+    aiNotes,
+    font.name,
+    isMapsFlow,
+    mapsSourceText,
+    palette.colors,
+    palette.name,
+    philosophy.name,
+    scrapedContent,
+    selectedCursor.description,
+    selectedCursor.name,
+    motion.name,
+  ]);
 
-    setCreativeBriefRequest("");
+  const syncDraftPreviewInUrl = useCallback((nextPreviewId: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("previewId", nextPreviewId);
+    router.replace(`/dashboard/new?${params.toString()}`, { scroll: false });
+  }, [router, searchParams]);
+
+  const persistStyleDraft = useCallback(async ({
+    nextCreativeBrief,
+  }: {
+    nextCreativeBrief?: string;
+  } = {}) => {
+    const client = supabase;
+    if (!client) {
+      throw new Error("add Supabase env values first.");
+    }
+
+    const { data: authData } = await client.auth.getUser();
+    if (!authData.user) {
+      throw new Error("sign in first.");
+    }
+
+    const prefix =
+      authData.user.user_metadata?.full_name?.toLowerCase().split(" ").join("-") ||
+      authData.user.email?.split("@")[0] ||
+      "creator";
+    const baseSlug = `${slugify(prefix)}/${slugify(company)}`;
+    const originalUrl = website || mapsSourceUrl || "https://www.google.com/maps";
+    const payload = {
+      client_name: company,
+      original_url: originalUrl,
+      template_id: font.mapsToTemplate,
+      scraped_content: scrapedContent,
+      style_brief: nextCreativeBrief ?? null,
+      selected_style: selectedStyleSummary,
+      brand_colors: palette.colors,
+    };
+
+    if (draftPreviewId) {
+      const { error } = await client
+        .from("client_previews")
+        .update(payload as never)
+        .eq("id", draftPreviewId)
+        .eq("user_id", authData.user.id);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (leadId) {
+        await client
+          .from("leads")
+          .update({
+            preview_id: draftPreviewId,
+          } as never)
+          .eq("id", leadId)
+          .eq("user_id", authData.user.id);
+      }
+
+      syncDraftPreviewInUrl(draftPreviewId);
+      return draftPreviewId;
+    }
+
+    const draftSlug = `${baseSlug}-${Date.now()}`;
+    const { data, error } = await client
+      .from("client_previews")
+      .insert({
+        user_id: authData.user.id,
+        slug: draftSlug,
+        ...payload,
+      } as never)
+      .select("id")
+      .single();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const insertedPreview = data as { id: string } | null;
+    if (!insertedPreview?.id) {
+      throw new Error("style draft saved but no preview id came back.");
+    }
+
+    if (leadId) {
+      await client
+        .from("leads")
+        .update({
+          preview_id: insertedPreview.id,
+        } as never)
+        .eq("id", leadId)
+        .eq("user_id", authData.user.id);
+    }
+
+    setDraftPreviewId(insertedPreview.id);
+    syncDraftPreviewInUrl(insertedPreview.id);
+    return insertedPreview.id;
+  }, [company, draftPreviewId, font.mapsToTemplate, leadId, mapsSourceUrl, palette.colors, scrapedContent, selectedStyleSummary, supabase, syncDraftPreviewInUrl, website]);
+
+  function generateStyleBrief() {
+    const client = supabase;
+    if (!client) {
+      toast.error("add Supabase env values first.");
+      return;
+    }
+
+    setStep(3);
+    setIsGeneratingStyleBrief(true);
     setCreativeBrief("");
     setGeneratedLandingPageData(null);
+    setGeneratedLandingPageCode("");
     setProcessedSchema(null);
-    setStreamedLandingPageCode("");
-    setStreamStatusMessages(["queued up the landing page build"]);
-    setActiveStreamStage("brief_request");
 
     void (async () => {
       try {
-        const {
-          data: { session },
-        } = await client.auth.getSession();
+        await persistStyleDraft();
 
-        if (!session?.access_token) {
-          throw new Error("sign in again, then try generating the landing page.");
-        }
+        const result = await invokeProcessContent(client, "generate-style-brief", {
+          ...buildProcessPayload(),
+        });
 
-        const processPayload = await invokeProcessContentStream(
-          session.access_token,
-          requestPayload,
-          (event) => {
-            if (event.type === "status") {
-              setActiveStreamStage(event.stage);
-              setStreamStatusMessages((current) =>
-                current[current.length - 1] === event.message ? current : [...current, event.message],
-              );
-              return;
-            }
+        const nextCreativeBrief = result?.creativeBrief ?? "";
 
-            if (event.type === "creativeBriefRequest") {
-              setCreativeBriefRequest(event.value);
-              return;
-            }
+        setCreativeBrief(nextCreativeBrief);
+        await persistStyleDraft({
+          nextCreativeBrief,
+        });
 
-            if (event.type === "creativeBrief") {
-              setCreativeBrief(event.value);
-              return;
-            }
-
-            if (event.type === "previewCodeChunk") {
-              setStreamedLandingPageCode((current) => `${current}${event.value}`);
-            }
-          },
-        );
-
-        const schema = processPayload?.schema ?? null;
-        setCreativeBriefRequest(processPayload?.creativeBriefRequest ?? "");
-        setCreativeBrief(processPayload?.creativeBrief ?? "");
-        setGeneratedLandingPageData(schema);
-        setProcessedSchema(
-          schema
-            ? {
-                generated_landing_page_data: schema,
-                design_preferences: {
-                  palette_id: palette.id,
-                  palette_name: palette.name,
-                  font_id: font.id,
-                  font_name: font.name,
-                },
-                creative_brief_request: processPayload?.creativeBriefRequest ?? "",
-                creative_brief: processPayload?.creativeBrief ?? "",
-              }
-            : null,
-        );
-
-        setStep(4);
-        toast.success("landing page direction generated.");
+        toast.success("style brief is ready.");
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "landing page generation failed.");
+        toast.error(error instanceof Error ? error.message : "style brief generation failed.");
       } finally {
-        setIsGeneratingLandingPage(false);
+        setIsGeneratingStyleBrief(false);
+      }
+    })();
+  }
+
+  function generateLandingPage() {
+    if (!creativeBrief.trim()) {
+      toast.error("generate the style brief first.");
+      return;
+    }
+
+    void (async () => {
+      try {
+        const nextPreviewId = await persistStyleDraft({
+          nextCreativeBrief: creativeBrief,
+        });
+        router.push(`/manage/${nextPreviewId}?generate=1`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "couldn’t open the preview generator.");
       }
     })();
   }
 
   async function savePitch() {
     const client = supabase;
-    if (!client || !processedSchema || !generatedLandingPageData) return;
+    if (!client || !generatedLandingPageCode) return;
 
     startTransition(async () => {
       const { data: authData } = await client.auth.getUser();
@@ -750,7 +785,8 @@ function NewPitchContent() {
 
       const { data, error } = await client
         .from("client_previews")
-        .insert({
+        .upsert({
+          id: draftPreviewId ?? undefined,
           user_id: authData.user.id,
           slug,
           client_name: company,
@@ -759,9 +795,11 @@ function NewPitchContent() {
           scraped_content: scrapedContent,
           processed_schema: processedSchema,
           generated_landing_page_data: generatedLandingPageData,
-          saved_landing_page_prompt: creativeBrief,
+          generated_landing_page_code: generatedLandingPageCode,
+          style_brief: creativeBrief,
+          selected_style: selectedStyleSummary,
           brand_colors: palette.colors,
-        } as never)
+        } as never, { onConflict: "id" })
         .select("id")
         .single();
 
@@ -794,9 +832,9 @@ function NewPitchContent() {
 
   return (
     <div className="mx-auto w-full max-w-[1120px] space-y-6">
-      <SetupWarning title="Pitch creation needs your real `firecrawl-scrape` and `process-content` edge functions." />
+      <SetupWarning title="Pitch creation needs your real `firecrawl-scrape`, `generate-style-brief`, and `generate-landing-page` edge functions." />
 
-      <Card className="glass-panel rounded-[32px]">
+      <Card className="pitch_glass-panel rounded-[32px]">
         <CardBody className="gap-6 p-4 sm:p-6 lg:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -805,16 +843,32 @@ function NewPitchContent() {
                 build the landing page in clear steps
               </h1>
             </div>
-            <div className="w-full sm:max-w-48">
-              <Progress value={(step / 4) * 100} color="primary" aria-label="progress" />
+            <div className="w-full space-y-3 sm:max-w-[320px]">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-sky-700">
+                step {step} of {pitchSteps.length}
+              </div>
+              <Progress
+                value={(step / pitchSteps.length) * 100}
+                aria-label={`step ${step} of ${pitchSteps.length}`}
+                classNames={{
+                  track: "h-3 bg-sky-100/80",
+                  indicator: "bg-gradient-to-r from-sky-500 via-blue-500 to-blue-600",
+                }}
+              />
             </div>
           </div>
 
           {step === 1 ? (
+            isFetchingSource ? (
+              <PitchGenericLoader
+                label={isMapsFlow ? "prepping your source details" : "scraping the website"}
+                quoteDelayMs={700}
+              />
+            ) : (
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <p className="text-sm text-[rgba(10,15,26,0.52)]">company name</p>
-                <TextField
+                <PitchTextField
                   aria-label="company name"
                   placeholder="enter the company name"
                   value={company}
@@ -825,7 +879,7 @@ function NewPitchContent() {
                 <p className="text-sm text-[rgba(10,15,26,0.52)]">
                   {isMapsFlow ? "source url" : "website url"}
                 </p>
-                <TextField
+                <PitchTextField
                   aria-label={isMapsFlow ? "source url" : "website url"}
                   placeholder={isMapsFlow ? "source url" : "enter the website url"}
                   value={isMapsFlow ? mapsSourceUrl ?? "" : website}
@@ -837,7 +891,7 @@ function NewPitchContent() {
               </div>
               {isMapsFlow ? (
                 <div className="md:col-span-2">
-                  <TextAreaField
+                  <PitchTextAreaField
                     label="google maps details"
                     description="this becomes the raw source that ai works from"
                     minRows={10}
@@ -848,74 +902,29 @@ function NewPitchContent() {
                 </div>
               ) : null}
               <div className="md:col-span-2">
-                <Button color="primary" radius="full" isLoading={isPending} onPress={goToScrapeReview}>
+                <PitchButton
+                  color="primary"
+                  radius="full"
+                  isLoading={isFetchingSource || isPending}
+                  isDisabled={isFetchingSource || isPending}
+                  onPress={goToScrapeReview}
+                >
                   {isMapsFlow ? "continue with source data" : "scrape website data"}
-                </Button>
+                </PitchButton>
               </div>
             </div>
+            )
           ) : null}
 
           {step === 2 ? (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">step 2</p>
-                  <h2 className="mt-2 text-2xl font-semibold">
-                    source data is ready
-                  </h2>
-                  <p className="mt-2 max-w-2xl text-sm text-foreground-600">
-                    here’s the raw material we scraped. this is what we’ll shape into the landing
-                    page in the next step.
-                  </p>
-                </div>
-                <Chip color="success" variant="flat">
-                  data scraped
-                </Chip>
-              </div>
-
-              {detectedColors.length ? (
-                <div className="rounded-[24px] border border-white/60 bg-white/65 p-4">
-                  <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">
-                    colors found on the source site
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    {detectedColors.slice(0, 5).map((color) => (
-                      <div key={color} className="flex items-center gap-2 rounded-full bg-white px-3 py-2">
-                        <span className="h-5 w-5 rounded-full border" style={{ backgroundColor: color }} />
-                        <span className="text-sm">{color}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <LargeTextAreaField
-                label={isMapsFlow ? "source details" : "scraped site content"}
-                value={scrapedPreview}
-                readOnly
-                classNames={cleanTextareaClasses}
-              />
-
-              <div className="flex flex-wrap items-center gap-3 pt-3">
-                <Button radius="full" variant="bordered" onPress={() => setStep(1)}>
-                  back
-                </Button>
-                <Button color="primary" radius="full" onPress={goToDesignStep}>
-                  continue to design choices
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {step === 3 ? (
             <div className="space-y-6">
               <div>
-                <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">step 3</p>
+                <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">step 2</p>
                 <h2 className="mt-2 text-2xl font-semibold">
                   choose the hardcoded palette and font family
                 </h2>
                 <p className="mt-2 max-w-3xl text-sm text-foreground-600">
-                  once you pick these, we’ll send the scraped data and your choices into OpenAI to
+                  once you pick these, we’ll send the source data and your choices into OpenAI to
                   generate the landing page content and structure.
                 </p>
               </div>
@@ -930,7 +939,7 @@ function NewPitchContent() {
                   </div>
                 </div>
 
-                <HorizontalScroll step={224}>
+                <PitchHorizontalScroll step={224}>
                     {pitchStyleCombos.map((combo) => {
                       const comboPalette = getPitchPalette(combo.paletteId);
                       const comboFont = getPitchFont(combo.fontId);
@@ -990,7 +999,7 @@ function NewPitchContent() {
                         </button>
                       );
                     })}
-                </HorizontalScroll>
+                </PitchHorizontalScroll>
               </div>
 
               <div className="space-y-4">
@@ -1003,7 +1012,7 @@ function NewPitchContent() {
                   </div>
                 </div>
 
-                <HorizontalScroll step={216}>
+                <PitchHorizontalScroll step={216}>
                   {pitchPalettes.map((paletteOption) => {
                     const isSelected = selectedPalette === paletteOption.id;
                     const previewColors = [
@@ -1055,7 +1064,7 @@ function NewPitchContent() {
                       </button>
                     );
                   })}
-                </HorizontalScroll>
+                </PitchHorizontalScroll>
               </div>
 
               <div className="space-y-4">
@@ -1068,7 +1077,7 @@ function NewPitchContent() {
                   </div>
                 </div>
 
-                <HorizontalScroll step={280}>
+                <PitchHorizontalScroll step={280}>
                   {pitchFonts.map((fontOption) => {
                     const isSelected = selectedFont === fontOption.id;
 
@@ -1107,7 +1116,7 @@ function NewPitchContent() {
                       </button>
                     );
                   })}
-                </HorizontalScroll>
+                </PitchHorizontalScroll>
               </div>
 
               <div className="grid gap-6 lg:grid-cols-2">
@@ -1124,7 +1133,7 @@ function NewPitchContent() {
                     </div>
                   </div>
 
-                  <HorizontalScroll step={180}>
+                  <PitchHorizontalScroll step={180}>
                     {visibleDesignPhilosophies.map((item) => (
                       (() => {
                         const visual = getPreviewVisual(item.id, philosophyPreviewStyles["premium-minimal"], philosophyPreviewStyles);
@@ -1167,7 +1176,7 @@ function NewPitchContent() {
                         );
                       })()
                     ))}
-                  </HorizontalScroll>
+                  </PitchHorizontalScroll>
                 </div>
                 </div>
 
@@ -1184,7 +1193,7 @@ function NewPitchContent() {
                     </div>
                   </div>
 
-                  <HorizontalScroll step={180}>
+                  <PitchHorizontalScroll step={180}>
                     {visibleMotionPrinciples.map((item) => {
                       const visual = getPreviewVisual(item.id, motionPreviewStyles["crisp-spring"], motionPreviewStyles);
                       return (
@@ -1226,12 +1235,12 @@ function NewPitchContent() {
                         </button>
                       );
                     })}
-                  </HorizontalScroll>
+                  </PitchHorizontalScroll>
                 </div>
                 </div>
               </div>
 
-              <TextAreaField
+              <PitchTextAreaField
                 label="extra instructions for OpenAI"
                 description="optional notes about vibe, audience, offer, or anything you want emphasized"
                 minRows={5}
@@ -1290,200 +1299,183 @@ function NewPitchContent() {
               </Card>
 
               <div className="flex flex-wrap gap-3 pt-1">
-                <Button radius="full" variant="bordered" onPress={() => setStep(2)}>
+                <PitchButton radius="full" variant="bordered" onPress={() => setStep(1)}>
                   back
-                </Button>
-                <Button
+                </PitchButton>
+                <PitchButton
                   color="primary"
                   radius="full"
-                  isLoading={isGeneratingLandingPage}
-                  onPress={generateLandingPage}
+                  isLoading={isGeneratingStyleBrief}
+                  isDisabled={isGeneratingStyleBrief}
+                  onPress={generateStyleBrief}
                 >
-                  generate landing page
-                </Button>
+                  generate style brief
+                </PitchButton>
               </div>
 
-              {isGeneratingLandingPage ? (
-                <Card className="glass-panel overflow-hidden rounded-[28px] border-white/60">
-                  <CardBody className="gap-6 p-0">
-                    <div className="border-b border-white/50 px-6 py-6">
-                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
-                            live generation
-                          </p>
-                          <p className="mt-3 text-2xl font-semibold text-[#0A0F1A]">
-                            watching the landing page take shape
-                          </p>
-                          <p className="mt-2 max-w-2xl text-sm leading-7 text-foreground-600">
-                            we’re streaming the big creative brief first, then turning that into a
-                            code preview and the final landing page data.
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3 rounded-full bg-white/80 px-4 py-2">
-                          <Spinner color="primary" size="sm" />
-                          <span className="text-sm text-foreground-600">
-                            {streamStatusMessages[streamStatusMessages.length - 1] ?? "warming up"}
-                          </span>
-                        </div>
-                      </div>
-                      <Progress
-                        isIndeterminate
-                        color="primary"
-                        className="mt-5 w-full"
-                        aria-label="generating landing page"
-                      />
-                    </div>
-
-                    <div className="grid gap-4 px-6 pb-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-                      <div className="rounded-[24px] border border-white/60 bg-white/72 p-4">
-                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">
-                          stages
-                        </p>
-                        <div className="mt-4 space-y-3">
-                          {streamStatusMessages.map((message, index) => {
-                            const isLatest = index === streamStatusMessages.length - 1;
-                            return (
-                              <div
-                                key={`${message}-${index}`}
-                                className={`rounded-[18px] border px-3 py-3 text-sm leading-6 ${
-                                  isLatest
-                                    ? "border-[#4f7cff]/25 bg-[#eef4ff] text-[#183153]"
-                                    : "border-white/50 bg-white/70 text-foreground-600"
-                                }`}
-                              >
-                                {message}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        <div className="mt-4 rounded-[18px] bg-[#0A0F1A] px-3 py-3 text-xs uppercase tracking-[0.22em] text-white/65">
-                          active stage: {activeStreamStage.replace(/_/g, " ")}
-                        </div>
-                      </div>
-
-                      <div className="overflow-hidden rounded-[24px] border border-[#10213d] bg-[#08111f]">
-                        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.24em] text-white/45">
-                              streamed code preview
-                            </p>
-                            <p className="mt-1 text-sm text-white/70">
-                              built from the detailed `process-content` brief
-                            </p>
-                          </div>
-                          <Chip
-                            size="sm"
-                            variant="flat"
-                            className="border border-white/10 bg-white/10 text-white/72"
-                          >
-                            landing-page.tsx
-                          </Chip>
-                        </div>
-
-                        <div className="max-h-[540px] overflow-auto px-4 py-4">
-                          <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-6 text-[#dbe7ff]">
-                            <code>
-                              {streamedLandingPageCode ||
-                                "// waiting for the detailed creative brief before code starts streaming..."}
-                              {streamedLandingPageCode ? (
-                                <span className="animate-pulse text-[#8bb6ff]">|</span>
-                              ) : null}
-                            </code>
-                          </pre>
-                        </div>
-                      </div>
-                    </div>
-                  </CardBody>
-                </Card>
+              {isGeneratingStyleBrief ? (
+                <PitchGenericLoader
+                  label="openai is writing the style brief"
+                  quoteDelayMs={700}
+                />
               ) : null}
             </div>
           ) : null}
 
-          {step === 4 ? (
+          {step === 3 ? (
             <div className="space-y-6">
               <div>
-                <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">step 4</p>
+                <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">step 3</p>
                 <h2 className="mt-2 text-2xl font-semibold">
-                  landing page generated
+                  style brief
                 </h2>
                 <p className="mt-2 max-w-3xl text-sm text-foreground-600">
-                  the ai output is ready. save it and we’ll open the live preview manager.
+                  we’ll generate the creative direction first, then use that saved brief to build the landing page.
                 </p>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-3">
-                <Card className="glass-panel rounded-[28px] border-white/60">
-                  <CardBody className="gap-3 p-5">
-                    <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">palette</p>
-                    <p className="font-semibold">{palette.name}</p>
+              <Card className="w-full rounded-[24px] border border-white/70 bg-[rgba(255,255,255,0.82)]">
+                <CardBody className="gap-4 p-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">selected style</p>
+                    <p className="mt-2 text-lg font-semibold text-[#0A0F1A]">
+                      {palette.name} + {font.name}
+                    </p>
+                  </div>
+
+                  <div className="overflow-hidden rounded-[18px] border border-white/80 bg-[#f7f7f5]">
+                    <div className="grid h-14 grid-cols-5">
+                      {[
+                        palette.colors[0],
+                        palette.colors[1] ?? palette.colors[0],
+                        palette.colors[2] ?? palette.colors[1] ?? palette.colors[0],
+                        palette.colors[3] ?? palette.colors[2] ?? palette.colors[1] ?? palette.colors[0],
+                        palette.colors[4] ?? palette.colors[palette.colors.length - 1],
+                      ].map((color, index) => (
+                        <span
+                          key={`${palette.id}-${color}-${index}-step3`}
+                          className="h-full"
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="rounded-[18px] border border-white/80 bg-[#f7f7f5] p-3.5">
+                      <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">design philosophy</p>
+                      <p className="mt-2 text-base font-semibold text-[#0A0F1A]">{philosophy.name}</p>
+                    </div>
+                    <div className="rounded-[18px] border border-white/80 bg-[#f7f7f5] p-3.5">
+                      <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">motion principle</p>
+                      <p className="mt-2 text-base font-semibold text-[#0A0F1A]">{motion.name}</p>
+                    </div>
+                    <div className="rounded-[18px] border border-white/80 bg-[#f7f7f5] p-3.5">
+                      <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">notes</p>
+                      <p className="mt-2 text-sm leading-6 text-foreground-600">
+                        {aiNotes.trim() ? aiNotes : "no extra notes added"}
+                      </p>
+                    </div>
+                  </div>
+                </CardBody>
+              </Card>
+
+              {isGeneratingStyleBrief ? (
+                <div className="space-y-3">
+                  <PitchGenericLoader
+                    label="openai is writing the style brief"
+                    quoteDelayMs={700}
+                  />
+                  <p className="text-center text-sm text-foreground-500">
+                    this can take up to 2 minutes.
+                  </p>
+                </div>
+              ) : (
+                <Card className="rounded-[24px] border border-blue-200 bg-blue-50/70">
+                  <CardBody className="gap-2 p-5">
+                    <p className="text-xs uppercase tracking-[0.24em] text-blue-700">status</p>
+                    <p className="text-lg font-semibold text-[#0A0F1A]">
+                      {creativeBrief ? "style brief is ready" : "generate the style brief to continue"}
+                    </p>
+                    <p className="text-sm leading-6 text-foreground-600">
+                      {creativeBrief
+                        ? "your selected style is saved, so you can move straight into landing page generation."
+                        : "once the brief is ready, we’ll unlock the next step here."}
+                    </p>
                   </CardBody>
                 </Card>
-                <Card className="glass-panel rounded-[28px] border-white/60">
-                  <CardBody className="gap-3 p-5">
-                    <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">font</p>
-                    <p className="font-semibold">{font.name}</p>
-                  </CardBody>
-                </Card>
-                <Card className="glass-panel rounded-[28px] border-white/60">
-                  <CardBody className="gap-3 p-5">
-                    <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">fallback shell</p>
-                    <p className="font-semibold">{font.mapsToTemplate}</p>
-                  </CardBody>
-                </Card>
-              </div>
-
-              <LargeTextAreaField
-                label="generated landing page data"
-                value={generatedLandingPageData ? JSON.stringify(generatedLandingPageData, null, 2) : ""}
-                readOnly
-                classNames={cleanTextareaClasses}
-              />
-
-              <LargeTextAreaField
-                label="processed schema metadata"
-                description="internal payload with the generated page data plus design choices and saved prompt references"
-                value={processedSchema ? JSON.stringify(processedSchema, null, 2) : ""}
-                readOnly
-                classNames={cleanTextareaClasses}
-              />
-
-              <LargeTextAreaField
-                label="saved openai request prompt"
-                description="this is the exact first-pass prompt we send to OpenAI to generate the detailed creative brief"
-                value={creativeBriefRequest}
-                readOnly
-                classNames={cleanTextareaClasses}
-              />
-
-              <LargeTextAreaField
-                label="saved landing-page prompt"
-                description="this is the detailed creative brief OpenAI used before generating the structured landing page data"
-                value={creativeBrief}
-                readOnly
-                classNames={cleanTextareaClasses}
-              />
-
-              <LargeTextAreaField
-                label="streamed landing page code preview"
-                description="this is the live code panel generated from the detailed creative brief while the landing page was building"
-                value={streamedLandingPageCode}
-                readOnly
-                classNames={{
-                  ...cleanTextareaClasses,
-                  input: "whitespace-pre-wrap break-all font-mono text-xs leading-6 text-[rgba(10,15,26,0.86)]",
-                }}
-              />
+              )}
 
               <div className="flex flex-wrap gap-3 pt-1">
-                <Button radius="full" variant="bordered" onPress={() => setStep(3)}>
+                <PitchButton radius="full" variant="bordered" onPress={() => setStep(2)}>
                   back
-                </Button>
-                <Button color="primary" radius="full" isLoading={isPending} onPress={savePitch}>
-                  save pitch
-                </Button>
+                </PitchButton>
+                <PitchButton
+                  color="primary"
+                  radius="full"
+                  isDisabled={isGeneratingStyleBrief || !creativeBrief}
+                  onPress={generateLandingPage}
+                >
+                  generate landing page
+                </PitchButton>
               </div>
+
+              {generatedLandingPageCode ? (
+                <>
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">landing page ready</p>
+                    <h3 className="mt-2 text-2xl font-semibold">
+                      save this pitch when it looks right
+                    </h3>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <Card className="pitch_glass-panel rounded-[28px] border-white/60">
+                      <CardBody className="gap-3 p-5">
+                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">palette</p>
+                        <p className="font-semibold">{palette.name}</p>
+                      </CardBody>
+                    </Card>
+                    <Card className="pitch_glass-panel rounded-[28px] border-white/60">
+                      <CardBody className="gap-3 p-5">
+                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">font</p>
+                        <p className="font-semibold">{font.name}</p>
+                      </CardBody>
+                    </Card>
+                    <Card className="pitch_glass-panel rounded-[28px] border-white/60">
+                      <CardBody className="gap-3 p-5">
+                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">fallback shell</p>
+                        <p className="font-semibold">{font.mapsToTemplate}</p>
+                      </CardBody>
+                    </Card>
+                  </div>
+
+                  <PitchLargeTextAreaField
+                    label="processed schema metadata"
+                    description="internal payload with the selected design choices and saved brief references"
+                    value={processedSchema ? JSON.stringify(processedSchema, null, 2) : ""}
+                    readOnly
+                    classNames={cleanTextareaClasses}
+                  />
+
+                  <PitchLargeTextAreaField
+                    label="generated landing page code"
+                    description="this is the code generated from the saved style brief and used in the preview renderer"
+                    value={generatedLandingPageCode}
+                    readOnly
+                    classNames={{
+                      ...cleanTextareaClasses,
+                      input: "whitespace-pre-wrap break-all font-mono text-xs leading-6 text-[rgba(10,15,26,0.86)]",
+                    }}
+                  />
+
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <PitchButton color="primary" radius="full" isLoading={isPending} onPress={savePitch}>
+                      save pitch
+                    </PitchButton>
+                  </div>
+                </>
+              ) : null}
             </div>
           ) : null}
         </CardBody>
@@ -1494,7 +1486,13 @@ function NewPitchContent() {
 
 export default function NewPitchPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-foreground-500">loading pitch flow...</div>}>
+    <Suspense
+      fallback={
+        <div className="p-4 md:p-6">
+          <PitchGenericLoader label="loading the pitch flow" />
+        </div>
+      }
+    >
       <NewPitchContent />
     </Suspense>
   );

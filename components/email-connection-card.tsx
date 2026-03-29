@@ -15,7 +15,7 @@ import {
 } from "@heroui/react";
 import { CheckCircle2, Mail, PlugZap, Unplug } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 import type { Database } from "@/types/database";
 
 type EmailConnection = Database["public"]["Tables"]["email_connections"]["Row"];
@@ -81,7 +81,7 @@ export function EmailConnectionCard({
 
   return (
     <>
-      <Card className="glass-panel rounded-[28px] border border-white/60">
+      <Card className="pitch_glass-panel rounded-[28px] border border-white/60">
         <CardBody className="gap-5 p-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
             <div className="space-y-3">
@@ -149,7 +149,7 @@ export function EmailConnectionCard({
           )}
 
           <div className="flex flex-wrap gap-3">
-            <Button
+            <PitchButton
               color="primary"
               radius="full"
               startContent={<PlugZap className="h-4 w-4" />}
@@ -157,9 +157,9 @@ export function EmailConnectionCard({
               onPress={handleConnect}
             >
               {connection ? "reconnect gmail" : "connect gmail"}
-            </Button>
+            </PitchButton>
 
-            <Button
+            <PitchButton
               radius="full"
               variant="bordered"
               isDisabled={!connection}
@@ -167,9 +167,9 @@ export function EmailConnectionCard({
               onPress={handleSendTest}
             >
               send test
-            </Button>
+            </PitchButton>
 
-            <Button
+            <PitchButton
               radius="full"
               variant="light"
               color="danger"
@@ -178,7 +178,7 @@ export function EmailConnectionCard({
               onPress={onOpen}
             >
               disconnect
-            </Button>
+            </PitchButton>
           </div>
         </CardBody>
       </Card>
@@ -194,10 +194,10 @@ export function EmailConnectionCard({
                 </p>
               </ModalBody>
               <ModalFooter>
-                <Button variant="light" onPress={close}>
+                <PitchButton variant="light" onPress={close}>
                   keep it connected
-                </Button>
-                <Button
+                </PitchButton>
+                <PitchButton
                   color="danger"
                   isLoading={isDisconnecting}
                   onPress={async () => {
@@ -206,7 +206,7 @@ export function EmailConnectionCard({
                   }}
                 >
                   disconnect
-                </Button>
+                </PitchButton>
               </ModalFooter>
             </>
           )}

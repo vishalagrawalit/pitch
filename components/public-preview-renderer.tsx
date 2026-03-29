@@ -1,7 +1,17 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
-import { Card, CardBody, Chip } from "@heroui/react";
+import * as React from "react";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
+import * as Babel from "@babel/standalone";
+import {
+  Accordion as HeroAccordion,
+  AccordionItem as HeroAccordionItem,
+  Card,
+  CardBody,
+  Chip,
+  Divider,
+} from "@heroui/react";
+import * as FramerMotion from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
@@ -12,8 +22,11 @@ import {
   Phone,
   Sparkles,
 } from "lucide-react";
+import * as LucideIcons from "lucide-react";
+import { observe } from "twind/observe";
+import { setup as setupTwind } from "twind/shim";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 import { getPitchTemplate } from "@/lib/pitch-data";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +36,7 @@ type PreviewData = {
   template_id: string;
   processed_schema: Record<string, unknown> | null;
   generated_landing_page_data: Record<string, unknown> | null;
+  generated_landing_page_code: string | null;
   brand_colors: string[] | null;
 };
 
@@ -112,6 +126,353 @@ type GeneratedLandingPage = {
   };
   notes: string[];
 };
+
+const motion = FramerMotion.motion;
+let twindReady = false;
+const PITCH_DEFAULT_PREVIEW_IMAGE = "/pitch-default-preview-image.svg";
+
+function decodeArbitraryValue(value: string) {
+  return value.replace(/_/g, " ").trim();
+}
+
+function isColorLikeValue(value: string) {
+  return /^(#|rgb|hsl|oklch|oklab|color-mix|var\()/.test(value);
+}
+
+function applyArbitraryClassFallbacks(root: HTMLElement) {
+  const elements = [root, ...Array.from(root.querySelectorAll<HTMLElement>("*"))];
+
+  for (const element of elements) {
+    for (const token of Array.from(element.classList)) {
+      if (token.startsWith("bg-[") && token.endsWith("]")) {
+        element.style.background = decodeArbitraryValue(token.slice(4, -1));
+        continue;
+      }
+
+      if (token.startsWith("text-[") && token.endsWith("]")) {
+        const value = decodeArbitraryValue(token.slice(6, -1));
+        if (isColorLikeValue(value)) {
+          element.style.color = value;
+        } else {
+          element.style.fontSize = value;
+        }
+        continue;
+      }
+
+      if (token.startsWith("border-[") && token.endsWith("]")) {
+        element.style.borderColor = decodeArbitraryValue(token.slice(8, -1));
+        continue;
+      }
+
+      if (token.startsWith("shadow-[") && token.endsWith("]")) {
+        element.style.boxShadow = decodeArbitraryValue(token.slice(8, -1));
+        continue;
+      }
+
+      if (token.startsWith("rounded-[") && token.endsWith("]")) {
+        element.style.borderRadius = decodeArbitraryValue(token.slice(9, -1));
+        continue;
+      }
+
+      if (token.startsWith("min-h-[") && token.endsWith("]")) {
+        element.style.minHeight = decodeArbitraryValue(token.slice(7, -1));
+        continue;
+      }
+
+      if (token.startsWith("max-w-[") && token.endsWith("]")) {
+        element.style.maxWidth = decodeArbitraryValue(token.slice(7, -1));
+        continue;
+      }
+
+      if (token.startsWith("tracking-[") && token.endsWith("]")) {
+        element.style.letterSpacing = decodeArbitraryValue(token.slice(10, -1));
+        continue;
+      }
+
+      if (token.startsWith("leading-[") && token.endsWith("]")) {
+        element.style.lineHeight = decodeArbitraryValue(token.slice(9, -1));
+        continue;
+      }
+
+      if (token.startsWith("z-[") && token.endsWith("]")) {
+        element.style.zIndex = decodeArbitraryValue(token.slice(3, -1));
+      }
+    }
+  }
+}
+
+function applyPreviewImageFallbacks(root: HTMLElement) {
+  const imageElements = Array.from(root.querySelectorAll("img"));
+  for (const imageElement of imageElements) {
+    imageElement.removeAttribute("srcset");
+    imageElement.removeAttribute("sizes");
+    imageElement.src = PITCH_DEFAULT_PREVIEW_IMAGE;
+  }
+
+  const sourceElements = Array.from(root.querySelectorAll("picture source"));
+  for (const sourceElement of sourceElements) {
+    sourceElement.removeAttribute("srcset");
+  }
+}
+
+function applyPreviewRuntimeFixes(root: HTMLElement) {
+  applyPreviewImageFallbacks(root);
+  applyArbitraryClassFallbacks(root);
+}
+
+function ensureTwindRuntime() {
+  if (twindReady || typeof document === "undefined") return;
+  setupTwind({ preflight: false });
+  twindReady = true;
+}
+
+function RuntimeBadge({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return <span className={cn("inline-flex items-center", className)}>{children}</span>;
+}
+
+function RuntimeCard({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={className} {...props}>
+      {children}
+    </div>
+  );
+}
+
+function RuntimeCardContent({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={className} {...props}>
+      {children}
+    </div>
+  );
+}
+
+function RuntimeButton({
+  className,
+  children,
+  onPress,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  onPress?: React.MouseEventHandler<HTMLButtonElement>;
+}) {
+  return (
+    <button type="button" className={className} onClick={onPress ?? props.onClick} {...props}>
+      {children}
+    </button>
+  );
+}
+
+function RuntimeInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} />;
+}
+
+function RuntimeTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea {...props} />;
+}
+
+function RuntimeAccordion({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return <div className={cn("space-y-3", className)}>{children}</div>;
+}
+
+function RuntimeAccordionItem({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <details className={cn("group rounded-[1.5rem] border border-black/10 bg-white/70 px-5 py-4", className)}>
+      {children}
+    </details>
+  );
+}
+
+function RuntimeAccordionTrigger({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <summary
+      className={cn(
+        "cursor-pointer list-none text-left text-base font-medium marker:content-none",
+        className,
+      )}
+    >
+      {children}
+    </summary>
+  );
+}
+
+function RuntimeAccordionContent({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return <div className={cn("pt-3 text-sm leading-7 opacity-80", className)}>{children}</div>;
+}
+
+class RuntimeLenis {
+  constructor(_options?: unknown) {}
+
+  on(_event: string, _callback: (...args: unknown[]) => void) {
+    return this;
+  }
+
+  off(_event: string, _callback: (...args: unknown[]) => void) {
+    return this;
+  }
+
+  raf(_time?: number) {
+    return this;
+  }
+
+  start() {
+    return this;
+  }
+
+  stop() {
+    return this;
+  }
+
+  resize() {
+    return this;
+  }
+
+  destroy() {
+    return undefined;
+  }
+
+  scrollTo(_target?: unknown, _options?: unknown) {
+    return this;
+  }
+}
+
+function createRuntimeRequire(scope: ReturnType<typeof buildRuntimeScope>) {
+  const runtimeModules: Record<string, unknown> = {
+    react: {
+      ...React,
+      default: React,
+    },
+    "framer-motion": {
+      ...FramerMotion,
+      default: FramerMotion,
+    },
+    "@studio-freight/lenis": {
+      __esModule: true,
+      default: RuntimeLenis,
+      Lenis: RuntimeLenis,
+    },
+    "lucide-react": LucideIcons,
+    "@/components/ui/card": {
+      Card: RuntimeCard,
+      CardContent: RuntimeCardContent,
+      CardBody: RuntimeCardContent,
+      default: RuntimeCard,
+    },
+    "@/components/ui/button": {
+      Button: RuntimeButton,
+      default: RuntimeButton,
+    },
+    "@/components/ui/input": {
+      Input: RuntimeInput,
+      default: RuntimeInput,
+    },
+    "@/components/ui/textarea": {
+      Textarea: RuntimeTextarea,
+      default: RuntimeTextarea,
+    },
+    "@/components/ui/accordion": {
+      Accordion: RuntimeAccordion,
+      AccordionItem: RuntimeAccordionItem,
+      AccordionTrigger: RuntimeAccordionTrigger,
+      AccordionContent: RuntimeAccordionContent,
+    },
+    "@/components/ui/badge": {
+      Badge: RuntimeBadge,
+      default: RuntimeBadge,
+    },
+    "@/lib/utils": {
+      cn,
+    },
+    "@runtime/scope": scope,
+  };
+
+  return (specifier: string) => {
+    const mod = runtimeModules[specifier];
+    if (!mod) {
+      throw new Error(`Unsupported import in generated code: ${specifier}`);
+    }
+
+    return mod;
+  };
+}
+
+function transpileGeneratedCode(code: string) {
+  return Babel.transform(code, {
+    filename: "generated-preview.tsx",
+    presets: [
+      ["react", { runtime: "classic" }],
+      "typescript",
+    ],
+    plugins: ["transform-modules-commonjs"],
+    sourceType: "module",
+  }).code ?? code;
+}
+
+function buildRuntimeScope(onFeedbackPress: () => void) {
+  return {
+    Card: RuntimeCard,
+    CardBody: RuntimeCardContent,
+    Chip,
+    Divider,
+    Button: RuntimeButton,
+    motion,
+    cn,
+    ArrowRight,
+    BadgeCheck,
+    BriefcaseBusiness,
+    Globe,
+    Mail,
+    MapPin,
+    Phone,
+    Sparkles,
+    onFeedbackPress,
+    Input: RuntimeInput,
+    Textarea: RuntimeTextarea,
+    TextField: RuntimeInput,
+    TextAreaField: RuntimeTextarea,
+    Accordion: HeroAccordion,
+    AccordionItem: HeroAccordionItem,
+    AccordionTrigger: RuntimeAccordionTrigger,
+    AccordionContent: RuntimeAccordionContent,
+    Badge: RuntimeBadge,
+  };
+}
 
 function getSchemaArray<T>(value: unknown, fallback: T[]) {
   return Array.isArray(value) ? (value as T[]) : fallback;
@@ -396,14 +757,14 @@ function CTAButton({
   inverted?: boolean;
 }) {
   return (
-    <Button
+    <PitchButton
       radius="full"
       className={cn("border px-6", inverted ? "text-white" : "text-black")}
       style={style}
       endContent={<ArrowRight className="h-4 w-4" />}
     >
       {label}
-    </Button>
+    </PitchButton>
   );
 }
 
@@ -577,6 +938,110 @@ function renderSection(
   );
 }
 
+function GeneratedCodeRuntime({
+  code,
+  preview,
+  profile,
+  onFeedbackPress,
+}: {
+  code: string;
+  preview: PreviewData;
+  profile: ProfileData | null;
+  onFeedbackPress: () => void;
+}) {
+  const scope = useMemo(() => buildRuntimeScope(onFeedbackPress), [onFeedbackPress]);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const compiled = useMemo(() => {
+    try {
+      const transpiledCode = transpileGeneratedCode(code);
+      const runtimeRequire = createRuntimeRequire(scope);
+      const factory = new Function(
+        "require",
+        "module",
+        "exports",
+        "React",
+        "scope",
+        `${transpiledCode}
+const exportedComponent =
+  module.exports?.default ??
+  module.exports?.GeneratedLandingPage ??
+  exports.default ??
+  exports.GeneratedLandingPage ??
+  (typeof GeneratedLandingPage === "function" ? GeneratedLandingPage : null);
+if (typeof exportedComponent !== "function") {
+  throw new Error("GeneratedLandingPage was not defined.");
+}
+return exportedComponent;`,
+      ) as (
+        requireValue: (specifier: string) => unknown,
+        moduleValue: { exports: Record<string, unknown> },
+        exportsValue: Record<string, unknown>,
+        react: typeof React,
+        scopeValue: typeof scope,
+      ) => (props: {
+        preview: PreviewData;
+        profile: ProfileData | null;
+        scope: typeof scope;
+      }) => React.ReactNode;
+
+      const module = { exports: {} as Record<string, unknown> };
+      return {
+        Component: factory(runtimeRequire, module, module.exports, React, scope),
+        error: null as string | null,
+      };
+    } catch (error) {
+      return {
+        Component: null,
+        error: error instanceof Error ? error.message : "generated code failed to load.",
+      };
+    }
+  }, [code, scope]);
+
+  React.useEffect(() => {
+    if (!containerRef.current) return;
+    ensureTwindRuntime();
+    const observer = observe(containerRef.current);
+    applyPreviewRuntimeFixes(containerRef.current);
+
+    const mutationObserver = new MutationObserver(() => {
+      if (!containerRef.current) return;
+      applyPreviewRuntimeFixes(containerRef.current);
+    });
+    mutationObserver.observe(containerRef.current, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class", "src", "srcset", "sizes"],
+    });
+
+    return () => {
+      observer.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [code, compiled.Component]);
+
+  if (!compiled.Component) {
+    return (
+      <Card className="rounded-[28px] border border-red-200 bg-red-50/80">
+        <CardBody className="gap-3 p-5">
+          <p className="text-xs uppercase tracking-[0.24em] text-red-700">generated code error</p>
+          <p className="text-sm leading-6 text-red-900">
+            {compiled.error ?? "we couldn't run this generated landing page yet."}
+          </p>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  const GeneratedComponent = compiled.Component;
+  return (
+    <div ref={containerRef}>
+      <GeneratedComponent preview={preview} profile={profile} scope={scope} />
+    </div>
+  );
+}
+
 export function PublicPreviewRenderer({
   preview,
   profile,
@@ -588,6 +1053,17 @@ export function PublicPreviewRenderer({
   onFeedbackPress: () => void;
   showFloatingFeedback?: boolean;
 }) {
+  if (preview.generated_landing_page_code?.trim()) {
+    return (
+      <GeneratedCodeRuntime
+        code={preview.generated_landing_page_code}
+        preview={preview}
+        profile={profile}
+        onFeedbackPress={onFeedbackPress}
+      />
+    );
+  }
+
   const page = getGeneratedLandingPage(preview);
   const fallbackTemplate = getPitchTemplate(preview.template_id);
   const palette = page.designSystem.palette;
@@ -622,7 +1098,7 @@ export function PublicPreviewRenderer({
     <div className={wrapperClassName} style={shellStyle}>
       <section
         className={cn(
-          "noise-overlay overflow-hidden px-8 py-10 md:px-10 md:py-14",
+          "pitch_noise-overlay overflow-hidden px-8 py-10 md:px-10 md:py-14",
           rounded,
         )}
         style={heroStyle}
@@ -789,7 +1265,7 @@ export function PublicPreviewRenderer({
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <p className="max-w-3xl leading-7 opacity-80">{page.footer.note}</p>
           {page.footer.cta ? (
-            <Button
+            <PitchButton
               radius="full"
               className="border"
               style={{
@@ -800,13 +1276,13 @@ export function PublicPreviewRenderer({
               onPress={onFeedbackPress}
             >
               {page.footer.cta}
-            </Button>
+            </PitchButton>
           ) : null}
         </div>
       </footer>
 
       {showFloatingFeedback ? (
-        <Button
+        <PitchButton
           color="primary"
           radius="full"
           className="fixed bottom-6 right-6 z-30 shadow-xl"
@@ -817,7 +1293,7 @@ export function PublicPreviewRenderer({
           onPress={onFeedbackPress}
         >
           {page.contact.ctaLabel}
-        </Button>
+        </PitchButton>
       ) : null}
     </div>
   );

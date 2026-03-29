@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, CardBody, Spinner } from "@heroui/react";
+import { Card, CardBody } from "@heroui/react";
 import { toast } from "sonner";
 
+import { PitchGenericLoader } from "@/components/generic-loader";
 import {
   dashboardOverviewQueryKey,
   type DashboardOverviewData,
@@ -13,7 +14,7 @@ import {
 } from "@/hooks/useDashboardOverview";
 import { MetricCard } from "@/components/metric-card";
 import { SetupWarning } from "@/components/setup-warning";
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 import { PitchCard } from "@/components/ui/pitch-card";
 import { canTransitionLeadStatus, type SavedLead } from "@/lib/leads";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -117,14 +118,14 @@ export default function DashboardPage() {
               need attention.
             </p>
           </div>
-          <Button
+          <PitchButton
             as={Link}
             href="/dashboard/new"
             radius="full"
             className="h-12 bg-[#4DA6FF] px-6 text-[#0A0F1A]"
           >
             new pitch
-          </Button>
+          </PitchButton>
         </div>
       </section>
 
@@ -151,20 +152,18 @@ export default function DashboardPage() {
               the latest leads in your pipeline
             </h2>
           </div>
-          <Button
+          <PitchButton
             as={Link}
             href="/dashboard/new"
             radius="full"
             className="bg-white/80 text-[#0A0F1A]"
           >
             new pitch
-          </Button>
+          </PitchButton>
         </div>
 
         {overviewQuery.isLoading ? (
-          <div className="flex min-h-40 items-center justify-center">
-            <Spinner color="primary" />
-          </div>
+          <PitchGenericLoader label="pulling in your latest leads" compact />
         ) : recentLeads.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {recentLeads.map((lead) => (

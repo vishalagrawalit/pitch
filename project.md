@@ -63,7 +63,7 @@
    - generate the landing-page JSON from that brief
    - save `generated_landing_page_data`
    - save `processed_schema`
-   - save `saved_landing_page_prompt`
+   - save the generated style brief
 8. Worker marks the job `completed` and updates preview `status = draft`.
 9. If generation fails, worker marks job `failed`, stores the error, and keeps the preview recoverable for retry.
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BadgeCheck, ExternalLink, Trash2 } from "lucide-react";
 import { Tooltip } from "@heroui/react";
 
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 
 type PitchCardActionsProps = {
   canCreatePitch: boolean;
@@ -35,19 +35,19 @@ export function PitchCardPrimaryActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {canCreatePitch && createPitchHref ? (
-        <Button as={Link} href={createPitchHref} size="sm" className="min-w-[5.75rem]">
+        <PitchButton as={Link} href={createPitchHref} size="sm" className="min-w-[5.75rem]">
           create pitch
-        </Button>
+        </PitchButton>
       ) : null}
       {isLeadReadyForPreview && openHref ? (
-        <Button as={Link} href={openHref} size="sm" className="min-w-[5.75rem]">
+        <PitchButton as={Link} href={openHref} size="sm" className="min-w-[5.75rem]">
           open
-        </Button>
+        </PitchButton>
       ) : null}
       {isLeadReadyForPreview && viewHref ? (
-        <Button as={Link} href={viewHref} size="sm" variant="light" className="min-w-[5.75rem]">
+        <PitchButton as={Link} href={viewHref} size="sm" variant="light" className="min-w-[5.75rem]">
           view
-        </Button>
+        </PitchButton>
       ) : null}
     </div>
   );
@@ -76,7 +76,7 @@ export function PitchCardIconActions({
           delay={100}
           classNames={{ content: tooltipClassName }}
         >
-          <Button
+          <PitchButton
             as="a"
             href={websiteHref}
             target="_blank"
@@ -87,7 +87,7 @@ export function PitchCardIconActions({
             className="shrink-0"
           >
             <ExternalLink className="h-4 w-4" />
-          </Button>
+          </PitchButton>
         </Tooltip>
       ) : null}
 
@@ -98,7 +98,7 @@ export function PitchCardIconActions({
           delay={100}
           classNames={{ content: tooltipClassName }}
         >
-          <Button
+          <PitchButton
             isIconOnly
             radius="full"
             variant="light"
@@ -106,7 +106,7 @@ export function PitchCardIconActions({
             onPress={onAdvanceStatus}
           >
             <BadgeCheck className="h-4 w-4" />
-          </Button>
+          </PitchButton>
         </Tooltip>
       ) : null}
 
@@ -117,7 +117,7 @@ export function PitchCardIconActions({
           delay={100}
           classNames={{ content: tooltipClassName }}
         >
-          <Button
+          <PitchButton
             isIconOnly
             radius="full"
             variant="light"
@@ -125,7 +125,7 @@ export function PitchCardIconActions({
             onPress={onDelete}
           >
             <Trash2 className="h-4 w-4" />
-          </Button>
+          </PitchButton>
         </Tooltip>
       ) : null}
     </div>

@@ -2,14 +2,14 @@
 
 import {
   Button as HeroButton,
-  type ButtonProps as HeroButtonProps,
+  type ButtonProps as HeroUiButtonProps,
 } from "@heroui/react";
 
 import { cn } from "@/lib/utils";
 
-export type ButtonProps = HeroButtonProps;
+export type PitchButtonProps = HeroUiButtonProps;
 
-export function Button({
+export function PitchButton({
   className,
   variant,
   color,
@@ -17,7 +17,7 @@ export function Button({
   radius,
   isIconOnly,
   ...props
-}: ButtonProps) {
+}: PitchButtonProps) {
   const tone =
     color === "danger"
       ? "danger"

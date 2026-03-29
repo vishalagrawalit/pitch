@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { PitchButton } from "@/components/ui/button";
 
 export function SiteNavbar() {
   return (
@@ -32,18 +32,18 @@ export function SiteNavbar() {
 
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex">
-            <Button as={Link} href="/auth" variant="light" radius="full" className="px-3 text-slate-800">
+            <PitchButton as={Link} href="/auth" variant="light" radius="full" className="px-3 text-slate-800">
               sign in
-            </Button>
+            </PitchButton>
           </div>
-          <Button
+          <PitchButton
             as={Link}
             href="/auth"
             radius="full"
             className="h-10 border border-sky-200/80 bg-sky-400/18 px-4 text-sm text-slate-950 sm:px-6"
           >
             start pitching
-          </Button>
+          </PitchButton>
         </div>
       </div>
     </header>

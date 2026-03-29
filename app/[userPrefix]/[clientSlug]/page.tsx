@@ -12,14 +12,14 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  Spinner,
   useDisclosure,
 } from "@heroui/react";
 import { MessageSquareQuote, Monitor, Smartphone, TabletSmartphone } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { TextAreaField, TextField } from "@/components/ui/fields";
+import { PitchButton } from "@/components/ui/button";
+import { PitchGenericLoader } from "@/components/generic-loader";
+import { PitchTextAreaField, PitchTextField } from "@/components/ui/fields";
 import { PublicPreviewRenderer } from "@/components/public-preview-renderer";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,7 @@ type PreviewRow = {
   template_id: string;
   processed_schema: Record<string, unknown> | null;
   generated_landing_page_data: Record<string, unknown> | null;
+  generated_landing_page_code: string | null;
   brand_colors: string[] | null;
   user_id: string;
 };
@@ -163,7 +164,7 @@ export default function PublicPreviewPage() {
       const { data, error } = await activeClient
         .from("client_previews")
         .select(
-          "id, client_name, original_url, template_id, processed_schema, generated_landing_page_data, brand_colors, user_id",
+          "id, client_name, original_url, template_id, processed_schema, generated_landing_page_data, generated_landing_page_code, brand_colors, user_id",
         )
         .eq("slug", slug)
         .single();
@@ -268,9 +269,7 @@ export default function PublicPreviewPage() {
               />
             </div>
           ) : isLoading ? (
-            <div className="flex min-h-screen items-center justify-center">
-              <Spinner color="primary" size="lg" />
-            </div>
+            <PitchGenericLoader label="building this preview for you" className="m-4" />
           ) : null}
         </div>
       ) : (
@@ -301,20 +300,20 @@ export default function PublicPreviewPage() {
                 <p className="text-sm leading-6 text-white/72">
                   want changes to the landing page? send feedback from here and we’ll keep it attached to this preview.
                 </p>
-                <Button
+                <PitchButton
                   color="primary"
                   className="mt-4 w-full"
                   startContent={<MessageSquareQuote className="h-4 w-4" />}
                   onClick={handleOpenFeedbackModal}
                 >
                   leave feedback
-                </Button>
+                </PitchButton>
               </div>
             </div>
           }
         >
           <div className="min-h-[calc(100vh-7rem)]">
-            <div className="glass-panel overflow-hidden rounded-[32px] border border-white/60">
+            <div className="pitch_glass-panel overflow-hidden rounded-[32px] border border-white/60">
               <div className="flex items-center justify-between border-b border-white/60 bg-white/75 px-6 py-4 backdrop-blur-xl">
                 <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold text-[#0A0F1A] md:text-3xl">
                   Preview
@@ -350,16 +349,8 @@ export default function PublicPreviewPage() {
 
               <div className="min-h-[calc(100vh-12rem)] bg-[linear-gradient(180deg,rgba(232,243,255,0.62),rgba(214,235,255,0.48))]">
                 {isLoading ? (
-                  <div className="flex min-h-[560px] flex-col items-center justify-center gap-4 text-center">
-                    <Spinner color="primary" size="lg" />
-                    <div className="space-y-2">
-                      <p className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold text-slate-900">
-                        loading the preview
-                      </p>
-                      <p className="max-w-xl text-sm leading-7 text-slate-600">
-                        pulling in the saved layout, styling, and contact details now.
-                      </p>
-                    </div>
+                  <div className="p-4">
+                    <PitchGenericLoader label="pulling in the saved layout and styling" />
                   </div>
                 ) : null}
 
@@ -421,9 +412,9 @@ export default function PublicPreviewPage() {
                   send a quick note and we’ll keep it attached to this preview.
                 </p>
                 <Divider />
-                <TextField label="your name" value={clientName} onValueChange={setClientName} />
-                <TextField label="your email" value={clientEmail} onValueChange={setClientEmail} />
-                <TextAreaField
+                <PitchTextField label="your name" value={clientName} onValueChange={setClientName} />
+                <PitchTextField label="your email" value={clientEmail} onValueChange={setClientEmail} />
+                <PitchTextAreaField
                   label="feedback"
                   value={feedbackText}
                   onValueChange={setFeedbackText}
@@ -431,10 +422,10 @@ export default function PublicPreviewPage() {
                 />
               </ModalBody>
               <ModalFooter className="bg-white">
-                <Button variant="light" onPress={onClose}>
+                <PitchButton variant="light" onPress={onClose}>
                   cancel
-                </Button>
-                <Button
+                </PitchButton>
+                <PitchButton
                   color="primary"
                   onPress={async () => {
                     await submitFeedback();
@@ -442,7 +433,7 @@ export default function PublicPreviewPage() {
                   }}
                 >
                   send
-                </Button>
+                </PitchButton>
               </ModalFooter>
             </>
           )}

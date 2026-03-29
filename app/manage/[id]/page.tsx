@@ -1,35 +1,53 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { Card, CardBody, Chip, Select, SelectItem } from "@heroui/react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Card, CardBody, Chip, Progress } from "@heroui/react";
 import {
   Code2,
   Download,
   Monitor,
-  MessageSquareQuote,
   SendHorizontal,
-  Settings2,
   Smartphone,
   TabletSmartphone,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Button } from "@/components/ui/button";
-import { TextAreaField } from "@/components/ui/fields";
-import { getPitchTemplate, pitchTemplates } from "@/lib/pitch-data";
+import { PitchGenericLoader } from "@/components/generic-loader";
+import { PitchButton } from "@/components/ui/button";
+import { PitchLargeTextAreaField, PitchTextAreaField } from "@/components/ui/fields";
+import { getPitchTemplate } from "@/lib/pitch-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { invokeWithAuth, readFunctionError } from "@/lib/supabase/invoke";
 import { cn, getBaseUrl } from "@/lib/utils";
+
+type SavedStyleSelection = {
+  paletteId: string;
+  paletteName: string;
+  fontId: string;
+  fontName: string;
+  philosophyId: string;
+  philosophyName: string;
+  motionId: string;
+  motionName: string;
+  notes: string;
+};
 
 type PreviewRow = {
   id: string;
   client_name: string;
   slug: string;
+  original_url: string;
   template_id: string;
   status: "draft" | "sent" | "feedback_received";
+  scraped_content: Record<string, unknown> | null;
+  style_brief: string | null;
+  selected_style: SavedStyleSelection | null;
+  brand_colors: string[] | null;
   processed_schema: Record<string, unknown> | null;
   generated_landing_page_data: Record<string, unknown> | null;
+  generated_landing_page_code: string | null;
 };
 
 type FeedbackRow = {
@@ -40,7 +58,7 @@ type FeedbackRow = {
 };
 
 const viewportWidths = {
-  desktop: "calc(100% - 3rem)",
+  desktop: "100%",
   tablet: "820px",
   mobile: "390px",
 } as const;
@@ -54,32 +72,120 @@ const viewportOptions = [
 export default function ManagePitchPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+  const autoGenerateHandledRef = useRef(false);
   const [preview, setPreview] = useState<PreviewRow | null>(null);
   const [feedback, setFeedback] = useState<FeedbackRow[]>([]);
-  const [jsonDraft, setJsonDraft] = useState("{}");
+  const [codeDraft, setCodeDraft] = useState("");
   const [viewport, setViewport] = useState<keyof typeof viewportWidths>("desktop");
   const [canvasMode, setCanvasMode] = useState<"code" | "preview">("preview");
   const [designPrompt, setDesignPrompt] = useState("");
-  const [inspectorTab, setInspectorTab] = useState<"settings" | "feedback">("settings");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isGeneratingLandingPage, setIsGeneratingLandingPage] = useState(false);
+  const [isApplyingDesignPrompt, setIsApplyingDesignPrompt] = useState(false);
+  const [streamStatusMessages, setStreamStatusMessages] = useState<string[]>([]);
+  const [activeStreamStage, setActiveStreamStage] = useState("");
   const [isPending, startTransition] = useTransition();
+  const isDesktopViewport = viewport === "desktop";
 
-  const isGeneratedLayout =
+  const isGeneratedLayout = Boolean(preview?.generated_landing_page_code) || Boolean(
     preview?.generated_landing_page_data &&
-    typeof preview.generated_landing_page_data === "object" &&
-    (preview.generated_landing_page_data as { version?: unknown }).version === "v2";
+      typeof preview.generated_landing_page_data === "object" &&
+      (preview.generated_landing_page_data as { version?: unknown }).version === "v2",
+  );
+
+  const shouldAutogenerate = searchParams.get("generate") === "1";
+
+  const startLandingPageGeneration = useCallback(async (previewRow: PreviewRow) => {
+    const client = supabase;
+    if (!client) return;
+    if (!previewRow.style_brief?.trim()) {
+      toast.error("style brief is missing on this preview.");
+      return;
+    }
+
+    const {
+      data: { session },
+    } = await client.auth.getSession();
+
+    if (!session?.access_token) {
+      toast.error("sign in again, then try generating the landing page.");
+      return;
+    }
+
+    setCanvasMode("code");
+    setIsGeneratingLandingPage(true);
+    setCodeDraft("");
+    setStreamStatusMessages(["queued up the landing page build"]);
+    setActiveStreamStage("code_preview");
+
+    try {
+      setStreamStatusMessages([
+        "queued up the landing page build",
+        "openai is writing the landing page code",
+      ]);
+
+      const result = await invokeWithAuth<{
+        code?: string;
+        error?: string;
+      }>(client, "generate-landing-page", {
+        creativeBrief: previewRow.style_brief,
+      });
+
+      if (result.error) {
+        throw result.error;
+      }
+
+      const finalCode = result.data?.code?.trim();
+      if (!finalCode) {
+        throw new Error("landing page generation came back empty.");
+      }
+
+      setCodeDraft(finalCode);
+      setActiveStreamStage("complete");
+      setStreamStatusMessages((current) => [...current, "landing page direction is ready"]);
+
+      const { error } = await client
+        .from("client_previews")
+        .update({
+          generated_landing_page_code: finalCode,
+        } as never)
+        .eq("id", previewRow.id);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setPreview((current) =>
+        current
+          ? {
+              ...current,
+              generated_landing_page_code: finalCode,
+            }
+          : current,
+      );
+      router.replace(`/manage/${previewRow.id}`);
+      toast.success("landing page code generated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "landing page generation failed.");
+    } finally {
+      setIsGeneratingLandingPage(false);
+    }
+  }, [router, supabase]);
 
   useEffect(() => {
     const client = supabase!;
     if (!client) return;
 
     async function load() {
+      setIsLoading(true);
       const [{ data: previewData, error: previewError }, { data: feedbackData, error: feedbackError }] =
         await Promise.all([
           client
             .from("client_previews")
             .select(
-              "id, client_name, slug, template_id, status, processed_schema, generated_landing_page_data",
+              "id, client_name, slug, original_url, template_id, status, scraped_content, style_brief, selected_style, brand_colors, processed_schema, generated_landing_page_data, generated_landing_page_code",
             )
             .eq("id", params.id)
             .single(),
@@ -92,56 +198,84 @@ export default function ManagePitchPage() {
 
       if (previewError) {
         toast.error(previewError.message);
+        setIsLoading(false);
         return;
       }
 
       if (feedbackError) {
         toast.error(feedbackError.message);
+        setIsLoading(false);
         return;
       }
 
       const previewRow = previewData as PreviewRow | null;
       const feedbackRows = (feedbackData as FeedbackRow[] | null) ?? [];
 
-      if (!previewRow) return;
+      if (!previewRow) {
+        setIsLoading(false);
+        return;
+      }
 
       setPreview(previewRow);
       setFeedback(feedbackRows);
-      setJsonDraft(
-        JSON.stringify(
-          previewRow.generated_landing_page_data ?? previewRow.processed_schema ?? {},
-          null,
-          2,
-        ),
+      setCodeDraft(
+        previewRow.generated_landing_page_code ??
+          JSON.stringify(
+            previewRow.generated_landing_page_data ?? previewRow.processed_schema ?? {},
+            null,
+            2,
+          ),
       );
+      setIsLoading(false);
     }
 
     void load();
   }, [params.id, supabase]);
+
+  useEffect(() => {
+    if (!preview || !shouldAutogenerate || autoGenerateHandledRef.current) return;
+    autoGenerateHandledRef.current = true;
+    void startLandingPageGeneration(preview);
+  }, [preview, shouldAutogenerate, startLandingPageGeneration]);
 
   function saveUpdates() {
     const client = supabase!;
     if (!client || !preview) return;
 
     startTransition(async () => {
-      let parsed: Record<string, unknown> | null = null;
+      let error: { message: string } | null = null;
 
-      try {
-        parsed = jsonDraft ? (JSON.parse(jsonDraft) as Record<string, unknown>) : null;
-      } catch {
-        toast.error("content json needs to be valid.");
-        return;
+      if (preview.generated_landing_page_code) {
+        const updateResult = await client
+          .from("client_previews")
+          .update({
+            template_id: preview.template_id,
+            status: preview.status,
+            generated_landing_page_code: codeDraft,
+          } as never)
+          .eq("id", preview.id);
+        error = updateResult.error;
+      } else {
+        let parsed: Record<string, unknown> | null = null;
+
+        try {
+          parsed = codeDraft ? (JSON.parse(codeDraft) as Record<string, unknown>) : null;
+        } catch {
+          toast.error("content json needs to be valid.");
+          return;
+        }
+
+        const updateResult = await client
+          .from("client_previews")
+          .update({
+            template_id: preview.template_id,
+            status: preview.status,
+            processed_schema: parsed,
+            generated_landing_page_data: parsed,
+          } as never)
+          .eq("id", preview.id);
+        error = updateResult.error;
       }
-
-      const { error } = await client
-        .from("client_previews")
-        .update({
-          template_id: preview.template_id,
-          status: preview.status,
-          processed_schema: parsed,
-          generated_landing_page_data: parsed,
-        } as never)
-        .eq("id", preview.id);
 
       if (error) {
         toast.error(error.message);
@@ -166,13 +300,96 @@ export default function ManagePitchPage() {
     router.push("/dashboard/previews");
   }
 
+  async function applyDesignPrompt() {
+    const client = supabase;
+    if (!client || !preview) return;
+
+    const trimmedPrompt = designPrompt.trim();
+    if (!trimmedPrompt) {
+      toast.error("type a prompt first.");
+      return;
+    }
+
+    const existingCode = codeDraft.trim() || preview.generated_landing_page_code?.trim();
+    if (!existingCode) {
+      toast.error("generate the landing page code first, then use the prompt box.");
+      return;
+    }
+
+    setCanvasMode("code");
+    setIsApplyingDesignPrompt(true);
+
+    try {
+      const result = await invokeWithAuth<{
+        code?: string;
+        error?: string;
+      }>(client, "apply-design-prompt", {
+        prompt: trimmedPrompt,
+        existingCode,
+        companyName: preview.client_name,
+        originalUrl: preview.original_url,
+        designPreferences: preview.selected_style
+          ? {
+              paletteName: preview.selected_style.paletteName,
+              fontFamilyName: preview.selected_style.fontName,
+              designPhilosophyName: preview.selected_style.philosophyName,
+              motionPrincipleName: preview.selected_style.motionName,
+              userNotes: preview.selected_style.notes,
+            }
+          : undefined,
+      });
+
+      if (result.error) {
+        throw result.error;
+      }
+
+      const nextCode = result.data?.code?.trim();
+      if (!nextCode) {
+        throw new Error("the edge function came back without updated code.");
+      }
+
+      const { error } = await client
+        .from("client_previews")
+        .update({
+          generated_landing_page_code: nextCode,
+        } as never)
+        .eq("id", preview.id);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setCodeDraft(nextCode);
+      setPreview((current) =>
+        current
+          ? {
+              ...current,
+              generated_landing_page_code: nextCode,
+            }
+          : current,
+      );
+      setDesignPrompt("");
+      toast.success("prompt applied to the landing page.");
+    } catch (error) {
+      const message =
+        typeof error === "object" && error !== null && "context" in error
+          ? await readFunctionError(error)
+          : error instanceof Error
+            ? error.message
+            : "design prompt failed.";
+      toast.error(message);
+    } finally {
+      setIsApplyingDesignPrompt(false);
+    }
+  }
+
   return (
     <DashboardShell
       hideNavigation
       sidebarFooter={
         <div className="-mx-5 -mb-5 mt-auto px-5 pb-6 pt-9">
           <div className="flex items-end gap-2 rounded-[28px] border border-white/10 bg-[#2f2f31] px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-            <TextAreaField
+            <PitchTextAreaField
               minRows={1}
               value={designPrompt}
               onValueChange={setDesignPrompt}
@@ -188,27 +405,20 @@ export default function ManagePitchPage() {
               }}
             />
 
-            <Button
+            <PitchButton
               isIconOnly
               className="mb-1 h-12 w-12 min-w-12 shrink-0 self-end border-0 bg-white text-[#0A0F1A] shadow-none"
-              onPress={() => {
-                setCanvasMode("code");
-                setInspectorTab("settings");
-                toast.success(
-                  designPrompt.trim()
-                    ? "design prompt captured. you’re in code mode now."
-                    : "jumped into code mode so you can make changes.",
-                );
-              }}
+              isLoading={isApplyingDesignPrompt}
+              onPress={applyDesignPrompt}
             >
               <SendHorizontal className="h-4 w-4" strokeWidth={2.4} />
-            </Button>
+            </PitchButton>
           </div>
         </div>
       }
     >
       <div className="min-h-[calc(100vh-7rem)]">
-        <Card className="glass-panel overflow-hidden rounded-[32px] border-white/60">
+        <Card className="pitch_glass-panel overflow-hidden rounded-[32px] border-white/60">
           <CardBody className="gap-0 p-0">
             <div className="flex items-center justify-between border-b border-white/60 bg-white/75 px-6 py-4 backdrop-blur-xl">
               <h1 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold text-[#0A0F1A] md:text-3xl">
@@ -278,148 +488,132 @@ export default function ManagePitchPage() {
               <div className="relative overflow-hidden">
                 <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.2),rgba(255,255,255,0.06))]" />
 
-                <div className="relative h-full px-3 pb-0 pt-3 md:px-4 md:pt-4">
+                <div
+                  className={cn(
+                    "relative h-full pb-0",
+                    isDesktopViewport ? "px-0 pt-0" : "px-3 pt-3 md:px-4 md:pt-4",
+                  )}
+                >
+                  {isLoading ? (
+                    <PitchGenericLoader label="loading this pitch" className={cn(isDesktopViewport ? "m-4" : "mb-4")} />
+                  ) : null}
                   <div
-                    className="mx-auto h-full overflow-hidden rounded-[34px] border border-white/70 bg-[linear-gradient(180deg,rgba(232,243,255,0.9),rgba(214,235,255,0.72))] shadow-[0_18px_70px_rgba(58,30,102,0.08)]"
+                    className={cn(
+                      "h-full overflow-hidden border border-white/70 bg-[linear-gradient(180deg,rgba(232,243,255,0.9),rgba(214,235,255,0.72))] shadow-[0_18px_70px_rgba(58,30,102,0.08)]",
+                      isDesktopViewport ? "mx-0 min-h-[calc(100vh-12rem)] rounded-none border-x-0 border-b-0" : "mx-auto rounded-[34px]",
+                    )}
                     style={{
                       width: viewportWidths[viewport],
                       maxWidth: "100%",
                     }}
                   >
-                    {canvasMode === "preview" ? (
+                    {!isLoading && canvasMode === "preview" ? (
                       <iframe
                         src={preview ? `/${preview.slug}?embed=1` : "about:blank"}
                         title={preview?.client_name ?? "preview"}
-                        className="block h-full min-h-[560px] w-full rounded-[34px] border-0 bg-white"
+                        className={cn(
+                          "block h-full min-h-[560px] w-full border-0 bg-white",
+                          isDesktopViewport ? "rounded-none" : "rounded-[34px]",
+                        )}
                         scrolling="yes"
                       />
-                    ) : (
-                      <div className="grid h-full min-h-[560px] gap-0 bg-[linear-gradient(180deg,rgba(248,250,255,0.96),rgba(239,244,255,0.92))] md:grid-cols-[minmax(0,1fr)_320px]">
-                        <div className="border-r border-white/60 p-6">
+                    ) : !isLoading ? (
+                      <div className="h-full min-h-[560px] bg-[linear-gradient(180deg,rgba(248,250,255,0.96),rgba(239,244,255,0.92))] p-6">
+                        <div className="mx-auto flex h-full max-w-[1400px] flex-col">
+                          {isGeneratingLandingPage ? (
+                            <div className="mb-5 rounded-[24px] border border-blue-200 bg-blue-50/70 p-4">
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs uppercase tracking-[0.24em] text-blue-700">live generation</p>
+                                  <p className="mt-2 text-sm text-[#0A0F1A]">
+                                    openai is writing the landing page code in realtime.
+                                  </p>
+                                </div>
+                                <Chip color="primary" variant="flat">
+                                  {activeStreamStage.replace(/_/g, " ")}
+                                </Chip>
+                              </div>
+                              <Progress
+                                isIndeterminate
+                                color="primary"
+                                className="mt-4"
+                                aria-label="generating landing page code"
+                              />
+                              {streamStatusMessages.length ? (
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                  {streamStatusMessages.map((message) => (
+                                    <Chip key={message} variant="flat" className="bg-white/80 text-[#183153]">
+                                      {message}
+                                    </Chip>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : isApplyingDesignPrompt ? (
+                            <div className="mb-5 rounded-[24px] border border-blue-200 bg-blue-50/70 p-4">
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs uppercase tracking-[0.24em] text-blue-700">design update</p>
+                                  <p className="mt-2 text-sm text-[#0A0F1A]">
+                                    applying your latest prompt to the landing page code.
+                                  </p>
+                                </div>
+                                <Chip color="primary" variant="flat">
+                                  prompt running
+                                </Chip>
+                              </div>
+                              <Progress
+                                isIndeterminate
+                                color="primary"
+                                className="mt-4"
+                                aria-label="applying design prompt"
+                              />
+                            </div>
+                          ) : null}
+
                           <div className="mb-4 flex items-center gap-3">
                             <Code2 className="h-5 w-5 text-[#0A0F1A]/65" />
                             <p className="text-sm font-medium text-[#0A0F1A]/65">
-                              streamed landing page data
+                              generated landing page code
                             </p>
                           </div>
-                          <TextAreaField
-                            minRows={28}
-                            value={jsonDraft}
-                            onValueChange={setJsonDraft}
-                            placeholder="processed content json"
+                          <PitchLargeTextAreaField
+                            value={codeDraft}
+                            onValueChange={setCodeDraft}
+                            placeholder={preview?.generated_landing_page_code ? "generated landing page code" : "processed content json"}
+                            className="min-h-0 flex-1"
+                            minRows={30}
                           />
-                        </div>
-
-                        <div className="space-y-4 border-t border-white/60 bg-white/55 p-5 md:border-l md:border-t-0">
-                          <Tabs
-                            selectedKey={inspectorTab}
-                            onSelectionChange={(key) =>
-                              setInspectorTab(String(key) as "settings" | "feedback")
-                            }
-                            variant="underlined"
-                            classNames={{ tabList: "gap-5 overflow-x-auto" }}
-                          >
-                            <Tab
-                              key="settings"
-                              title={
-                                <div className="flex items-center gap-2">
-                                  <Settings2 className="h-4 w-4" />
-                                  <span>settings</span>
-                                </div>
-                              }
-                            />
-                            <Tab
-                              key="feedback"
-                              title={
-                                <div className="flex items-center gap-2">
-                                  <MessageSquareQuote className="h-4 w-4" />
-                                  <span>feedback</span>
-                                </div>
-                              }
-                            />
-                          </Tabs>
-
-                          {inspectorTab === "settings" ? (
-                            <div className="space-y-4">
-                              <Select
-                                label={isGeneratedLayout ? "legacy fallback shell" : "design direction"}
-                                selectedKeys={preview ? [preview.template_id] : []}
-                                isDisabled={Boolean(isGeneratedLayout)}
-                                onSelectionChange={(keys) => {
-                                  const value = Array.from(keys)[0];
-                                  if (!value || !preview) return;
-                                  setPreview({ ...preview, template_id: String(value) });
-                                }}
-                              >
-                                {pitchTemplates.map((template) => (
-                                  <SelectItem key={template.id}>{template.name}</SelectItem>
-                                ))}
-                              </Select>
-
-                              <Select
-                                label="status"
-                                selectedKeys={preview ? [preview.status] : []}
-                                onSelectionChange={(keys) => {
-                                  const value = Array.from(keys)[0];
-                                  if (!value || !preview) return;
-                                  setPreview({ ...preview, status: value as PreviewRow["status"] });
-                                }}
-                              >
-                                {["draft", "sent", "feedback_received"].map((status) => (
-                                  <SelectItem key={status}>{status}</SelectItem>
-                                ))}
-                              </Select>
-
-                              {preview ? (
-                                <div className="rounded-[24px] bg-white/70 p-4">
-                                  <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">fonts</p>
-                                  <p className="mt-2 text-sm text-foreground-700">
-                                    {isGeneratedLayout
-                                      ? "this preview is using the ai-generated layout data. the old template selector is only kept as a fallback for older previews."
-                                      : `${getPitchTemplate(preview.template_id).headingFontLabel} headlines + ${getPitchTemplate(preview.template_id).bodyFontLabel} body copy`}
-                                  </p>
-                                </div>
-                              ) : null}
-
-                              <div className="flex flex-col gap-3">
-                                <Button
-                                  color="primary"
-                                  radius="full"
-                                  isLoading={isPending}
-                                  onPress={saveUpdates}
-                                >
-                                  save changes
-                                </Button>
-                                <Button radius="full" variant="light" onPress={deletePreview}>
-                                  delete pitch
-                                </Button>
-                              </div>
+                          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-white/70 p-4">
+                            <div className="text-sm text-foreground-700">
+                              {preview
+                                ? isGeneratedLayout
+                                  ? "this preview is using the ai-generated layout data."
+                                  : `${getPitchTemplate(preview.template_id).headingFontLabel} headlines + ${getPitchTemplate(preview.template_id).bodyFontLabel} body copy`
+                                : "code preview"}
                             </div>
-                          ) : (
-                            <div className="space-y-3">
-                              <div className="flex items-center justify-between">
-                                <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">feedback</p>
-                                <Chip variant="flat">{feedback.length} notes</Chip>
-                              </div>
-                              {feedback.length > 0 ? (
-                                feedback.map((item) => (
-                                  <div key={item.id} className="rounded-[22px] bg-white/72 p-4">
-                                    <p className="text-sm text-foreground-700">{item.feedback_text}</p>
-                                    <p className="mt-2 text-xs uppercase tracking-[0.22em] text-foreground-400">
-                                      {item.client_name || "anonymous client"}
-                                    </p>
-                                  </div>
-                                ))
-                              ) : (
-                                <div className="rounded-[22px] bg-white/72 p-4 text-sm text-foreground-600">
-                                  no feedback yet. once someone leaves a note from the preview, it’ll show up here.
-                                </div>
-                              )}
+                            <div className="flex flex-wrap gap-3">
+                              <PitchButton
+                                color="primary"
+                                radius="full"
+                                isLoading={isPending}
+                                onPress={saveUpdates}
+                              >
+                                save changes
+                              </PitchButton>
+                              <PitchButton radius="full" variant="light" onPress={deletePreview}>
+                                delete pitch
+                              </PitchButton>
                             </div>
-                          )}
+                          </div>
                         </div>
                       </div>
-                    )}
+                    ) : null}
+                    {!isLoading && !preview ? (
+                      <div className="flex min-h-[560px] items-center justify-center p-8 text-center text-sm text-foreground-600">
+                        we couldn’t find that pitch anymore.
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
