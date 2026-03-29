@@ -22,36 +22,13 @@ export type PitchTemplate = {
   layout: "stacked" | "split" | "editorial" | "immersive" | "storyboard";
 };
 
-export type PitchPaletteId =
-  | "sunset-glow"
-  | "ocean-ink"
-  | "forest-luxe"
-  | "berry-pop"
-  | "sandstone";
+export type PitchPaletteId = string;
 
-export type PitchFontId =
-  | "space-grotesk"
-  | "manrope"
-  | "bricolage"
-  | "instrument-serif";
+export type PitchFontId = string;
 
-export type DesignPhilosophyId =
-  | "premium-minimal"
-  | "bold-future"
-  | "warm-human"
-  | "editorial-luxury";
+export type DesignPhilosophyId = string;
 
-export type CursorDesignId =
-  | "soft-glow"
-  | "magnetic-ring"
-  | "minimal-dot"
-  | "no-custom-cursor";
-
-export type MotionPrincipleId =
-  | "calm-float"
-  | "crisp-spring"
-  | "cinematic-depth"
-  | "minimal-motion";
+export type MotionPrincipleId = string;
 
 export const pitchTemplates: PitchTemplate[] = [
   {
@@ -151,31 +128,127 @@ export const pitchPalettes: Array<{
     id: "sunset-glow",
     name: "Sunset Glow",
     description: "warm, bright, and high-energy.",
-    colors: ["#7c3aed", "#f97316", "#1f2937"],
+    colors: ["#2f3437", "#465f75", "#f27635", "#f39d74", "#eef3f6"],
   },
   {
     id: "ocean-ink",
     name: "Ocean Ink",
     description: "clean, calm, and tech-forward.",
-    colors: ["#0f172a", "#0ea5e9", "#38bdf8"],
+    colors: ["#10182f", "#22407c", "#3347ec", "#6ea6e5", "#d5e7f8"],
   },
   {
     id: "forest-luxe",
     name: "Forest Luxe",
     description: "grounded, premium, and trustworthy.",
-    colors: ["#14532d", "#84cc16", "#f8fafc"],
+    colors: ["#2e6236", "#387857", "#bb3929", "#efe159", "#f5f2ea"],
   },
   {
     id: "berry-pop",
     name: "Berry Pop",
     description: "playful, punchy, and creative.",
-    colors: ["#831843", "#ec4899", "#fdf2f8"],
+    colors: ["#8a1f51", "#d664a6", "#c29bea", "#e5a2d8", "#f2e6f4"],
   },
   {
     id: "sandstone",
     name: "Sandstone",
     description: "soft, editorial, and understated.",
-    colors: ["#44403c", "#d6d3d1", "#fafaf9"],
+    colors: ["#6e5820", "#c7682e", "#ab8730", "#cb8eab", "#ece3d7"],
+  },
+  {
+    id: "midnight-signal",
+    name: "Midnight Signal",
+    description: "dark contrast with electric accent hits.",
+    colors: ["#000000", "#343434", "#3449e8", "#8e8e8e", "#f8f8f8"],
+  },
+  {
+    id: "ruby-alert",
+    name: "Ruby Alert",
+    description: "assertive reds with a clean finish.",
+    colors: ["#10151f", "#7f1812", "#b53b31", "#ffe26a", "#fff6dc"],
+  },
+  {
+    id: "mint-glass",
+    name: "Mint Glass",
+    description: "fresh and airy with soft glow energy.",
+    colors: ["#0d7b34", "#ff5536", "#8ccd5e", "#eeb5af", "#ccff99"],
+  },
+  {
+    id: "peach-circuit",
+    name: "Peach Circuit",
+    description: "soft peach with teal and dark framing.",
+    colors: ["#383735", "#6cc2cb", "#e86b37", "#ffaaa1", "#f5e8d2"],
+  },
+  {
+    id: "violet-paper",
+    name: "Violet Paper",
+    description: "gentle editorial purples with bright lift.",
+    colors: ["#653b7a", "#c4afd5", "#ffef66", "#f2f5ff", "#f9faff"],
+  },
+  {
+    id: "city-steel",
+    name: "City Steel",
+    description: "urban neutrals with a strong yellow finish.",
+    colors: ["#404265", "#9ab2cd", "#ffd33a", "#eceef4", "#fafbff"],
+  },
+  {
+    id: "sorbet-wave",
+    name: "Sorbet Wave",
+    description: "summer-bright tones with soft contrast.",
+    colors: ["#28b5b5", "#f2b0b8", "#6fd9d2", "#ffe694", "#fff7d3"],
+  },
+  {
+    id: "coal-pop",
+    name: "Coal Pop",
+    description: "graphic and loud with gallery-style contrast.",
+    colors: ["#000000", "#2438eb", "#ff4d00", "#ffd100", "#ffffff"],
+  },
+  {
+    id: "amber-velvet",
+    name: "Amber Velvet",
+    description: "cinematic warmth with luxe highlights.",
+    colors: ["#412f29", "#a77c12", "#ffc62d", "#e8d1cf", "#ffe18a"],
+  },
+  {
+    id: "lagoon-fade",
+    name: "Lagoon Fade",
+    description: "calm resort blues and minty balance.",
+    colors: ["#157f4c", "#ff9f1c", "#59c1e8", "#7ed7cb", "#f3f3ef"],
+  },
+  {
+    id: "ember-surface",
+    name: "Ember Surface",
+    description: "dark body with hot orange and soft air.",
+    colors: ["#31393f", "#3f6078", "#ff6a33", "#f4a17f", "#edf4f8"],
+  },
+  {
+    id: "gallery-warmth",
+    name: "Gallery Warmth",
+    description: "quiet luxury in warm brown neutrals.",
+    colors: ["#6f4d36", "#a55f31", "#ca8558", "#cd9d28", "#dfd7cb"],
+  },
+  {
+    id: "stone-light",
+    name: "Stone Light",
+    description: "muted gallery palette with clean white space.",
+    colors: ["#000000", "#474340", "#9f7c6c", "#cba18f", "#ffffff"],
+  },
+  {
+    id: "copper-line",
+    name: "Copper Line",
+    description: "metallic warmth with polished softness.",
+    colors: ["#715630", "#ad7e2b", "#c57662", "#d58d57", "#e6cfbf"],
+  },
+  {
+    id: "slate-cream",
+    name: "Slate Cream",
+    description: "classic cool neutrals for clean service brands.",
+    colors: ["#3b3b3b", "#666666", "#9a8b61", "#c3cad2", "#f7f9fb"],
+  },
+  {
+    id: "studio-bright",
+    name: "Studio Bright",
+    description: "creative contrast with pastel confidence.",
+    colors: ["#2d1f2f", "#ff5b2e", "#77aeb7", "#efbf9e", "#ffd879"],
   },
 ];
 
@@ -214,6 +287,146 @@ export const pitchFonts: Array<{
     description: "elevated and editorial for premium presentation.",
     mapsToTemplate: "editorial-luxury",
   },
+  {
+    id: "space-grotesk-display",
+    name: "Space Grotesk Display",
+    className: "font-[family-name:var(--font-space-grotesk)]",
+    description: "tech-forward with a stronger display feel.",
+    mapsToTemplate: "modern-tech",
+  },
+  {
+    id: "space-grotesk-grid",
+    name: "Space Grotesk Grid",
+    className: "font-[family-name:var(--font-space-grotesk)]",
+    description: "structured and bold for product storytelling.",
+    mapsToTemplate: "modern-tech",
+  },
+  {
+    id: "space-grotesk-editor",
+    name: "Space Grotesk Editor",
+    className: "font-[family-name:var(--font-space-grotesk)]",
+    description: "clean and crisp with a magazine-tech edge.",
+    mapsToTemplate: "modern-tech",
+  },
+  {
+    id: "space-grotesk-wide",
+    name: "Space Grotesk Wide",
+    className: "font-[family-name:var(--font-space-grotesk)]",
+    description: "spacious and modern for bold hero layouts.",
+    mapsToTemplate: "modern-tech",
+  },
+  {
+    id: "manrope-soft",
+    name: "Manrope Soft",
+    className: "font-[family-name:var(--font-manrope)]",
+    description: "friendly and conversational for warm brands.",
+    mapsToTemplate: "warm-local",
+  },
+  {
+    id: "manrope-studio",
+    name: "Manrope Studio",
+    className: "font-[family-name:var(--font-manrope)]",
+    description: "balanced and modern without feeling cold.",
+    mapsToTemplate: "warm-local",
+  },
+  {
+    id: "manrope-clean",
+    name: "Manrope Clean",
+    className: "font-[family-name:var(--font-manrope)]",
+    description: "high-clarity and versatile for service pages.",
+    mapsToTemplate: "warm-local",
+  },
+  {
+    id: "manrope-premium",
+    name: "Manrope Premium",
+    className: "font-[family-name:var(--font-manrope)]",
+    description: "minimal and poised for polished layouts.",
+    mapsToTemplate: "executive-clean",
+  },
+  {
+    id: "bricolage-poster",
+    name: "Bricolage Poster",
+    className: "font-[family-name:var(--font-bricolage)]",
+    description: "big personality for standout creative pitches.",
+    mapsToTemplate: "bold-creative",
+  },
+  {
+    id: "bricolage-splash",
+    name: "Bricolage Splash",
+    className: "font-[family-name:var(--font-bricolage)]",
+    description: "playful and energetic for bold brands.",
+    mapsToTemplate: "bold-creative",
+  },
+  {
+    id: "bricolage-studio",
+    name: "Bricolage Studio",
+    className: "font-[family-name:var(--font-bricolage)]",
+    description: "quirky with sharp rhythm and creative edge.",
+    mapsToTemplate: "bold-creative",
+  },
+  {
+    id: "bricolage-wave",
+    name: "Bricolage Wave",
+    className: "font-[family-name:var(--font-bricolage)]",
+    description: "expressive and memorable for agency work.",
+    mapsToTemplate: "bold-creative",
+  },
+  {
+    id: "instrument-serif-classic",
+    name: "Instrument Serif Classic",
+    className: "font-[family-name:var(--font-instrument-serif)]",
+    description: "refined and elegant for premium presentation.",
+    mapsToTemplate: "editorial-luxury",
+  },
+  {
+    id: "instrument-serif-modern",
+    name: "Instrument Serif Modern",
+    className: "font-[family-name:var(--font-instrument-serif)]",
+    description: "editorial with a cleaner contemporary feel.",
+    mapsToTemplate: "editorial-luxury",
+  },
+  {
+    id: "instrument-serif-luxe",
+    name: "Instrument Serif Luxe",
+    className: "font-[family-name:var(--font-instrument-serif)]",
+    description: "quiet luxury for high-trust pages.",
+    mapsToTemplate: "editorial-luxury",
+  },
+  {
+    id: "instrument-serif-press",
+    name: "Instrument Serif Press",
+    className: "font-[family-name:var(--font-instrument-serif)]",
+    description: "magazine-inspired and story-rich.",
+    mapsToTemplate: "editorial-luxury",
+  },
+  {
+    id: "manrope-note",
+    name: "Manrope Note",
+    className: "font-[family-name:var(--font-manrope)]",
+    description: "straightforward and human for helpful copy.",
+    mapsToTemplate: "warm-local",
+  },
+  {
+    id: "space-grotesk-pulse",
+    name: "Space Grotesk Pulse",
+    className: "font-[family-name:var(--font-space-grotesk)]",
+    description: "snappy and current for modern product energy.",
+    mapsToTemplate: "modern-tech",
+  },
+  {
+    id: "bricolage-club",
+    name: "Bricolage Club",
+    className: "font-[family-name:var(--font-bricolage)]",
+    description: "loud and stylish for creative-first brands.",
+    mapsToTemplate: "bold-creative",
+  },
+  {
+    id: "instrument-serif-gallery",
+    name: "Instrument Serif Gallery",
+    className: "font-[family-name:var(--font-instrument-serif)]",
+    description: "gallery-level polish with editorial restraint.",
+    mapsToTemplate: "editorial-luxury",
+  },
 ];
 
 export const designPhilosophies: Array<{
@@ -241,32 +454,50 @@ export const designPhilosophies: Array<{
     name: "Editorial Luxury",
     description: "magazine-grade composition with polished storytelling.",
   },
-];
-
-export const cursorDesigns: Array<{
-  id: CursorDesignId;
-  name: string;
-  description: string;
-}> = [
   {
-    id: "soft-glow",
-    name: "Soft Glow",
-    description: "subtle glow and smooth trailing motion.",
+    id: "quiet-tech",
+    name: "Quiet Tech",
+    description: "high-function visuals with restrained polish and calm spacing.",
   },
   {
-    id: "magnetic-ring",
-    name: "Magnetic Ring",
-    description: "ring cursor that pulls toward interactive elements.",
+    id: "friendly-conversion",
+    name: "Friendly Conversion",
+    description: "clear copy, warm tone, and direct pathways to action.",
   },
   {
-    id: "minimal-dot",
-    name: "Minimal Dot",
-    description: "small precise dot with tiny hover expansion.",
+    id: "founder-led",
+    name: "Founder Led",
+    description: "personal, credible, and human-first presentation.",
   },
   {
-    id: "no-custom-cursor",
-    name: "Native Cursor",
-    description: "keep it clean and skip a custom cursor system.",
+    id: "signal-heavy",
+    name: "Signal Heavy",
+    description: "big visual cues, fast hierarchy, and strong emphasis.",
+  },
+  {
+    id: "soft-premium",
+    name: "Soft Premium",
+    description: "elevated without stiffness, using warmth and breathing room.",
+  },
+  {
+    id: "campaign-bold",
+    name: "Campaign Bold",
+    description: "launch-style storytelling with high contrast and motion cues.",
+  },
+  {
+    id: "utility-first",
+    name: "Utility First",
+    description: "practical, dense with value, and very easy to scan.",
+  },
+  {
+    id: "hospitality-warmth",
+    name: "Hospitality Warmth",
+    description: "welcoming, polished, and built around comfort and trust.",
+  },
+  {
+    id: "studio-editorial",
+    name: "Studio Editorial",
+    description: "narrative, art-directed, and composition-conscious.",
   },
 ];
 
@@ -294,6 +525,51 @@ export const motionPrinciples: Array<{
     id: "minimal-motion",
     name: "Minimal Motion",
     description: "very restrained movement with accessibility-first pacing.",
+  },
+  {
+    id: "editorial-drift",
+    name: "Editorial Drift",
+    description: "slow reveals with careful stagger and soft directional flow.",
+  },
+  {
+    id: "product-snap",
+    name: "Product Snap",
+    description: "quick, decisive motion with sharp enter and settle timing.",
+  },
+  {
+    id: "velvet-fade",
+    name: "Velvet Fade",
+    description: "smooth fade-lifts that keep luxury pages feeling calm.",
+  },
+  {
+    id: "parallax-glide",
+    name: "Parallax Glide",
+    description: "layered depth movement with restrained travel distance.",
+  },
+  {
+    id: "card-deck",
+    name: "Card Deck",
+    description: "stacked card choreography for interactive list browsing.",
+  },
+  {
+    id: "ribbon-flow",
+    name: "Ribbon Flow",
+    description: "horizontal sweeps that feel guided and campaign-like.",
+  },
+  {
+    id: "soft-zoom",
+    name: "Soft Zoom",
+    description: "gentle scale-ins that keep layouts feeling alive but calm.",
+  },
+  {
+    id: "kinetic-copy",
+    name: "Kinetic Copy",
+    description: "headline-led motion with tight sequencing around text.",
+  },
+  {
+    id: "depth-pop",
+    name: "Depth Pop",
+    description: "foreground emphasis with faster accent motion for highlights.",
   },
 ];
 
@@ -326,14 +602,6 @@ export function getDesignPhilosophy(philosophyId: string | null | undefined) {
     designPhilosophies.find((item) => item.id === philosophyId) ??
     designPhilosophies.find((item) => item.id === "premium-minimal") ??
     designPhilosophies[0]
-  );
-}
-
-export function getCursorDesign(cursorId: string | null | undefined) {
-  return (
-    cursorDesigns.find((item) => item.id === cursorId) ??
-    cursorDesigns.find((item) => item.id === "soft-glow") ??
-    cursorDesigns[0]
   );
 }
 

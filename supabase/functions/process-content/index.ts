@@ -30,8 +30,24 @@ type ProcessRequest = {
   };
 };
 
+const CURSOR_PROMPT_OPTIONS = [
+  "Soft Glow: subtle glow and smooth trailing motion.",
+  "Magnetic Ring: ring cursor that pulls toward interactive elements.",
+  "Minimal Dot: small precise dot with tiny hover expansion.",
+  "Glass Orbit: soft ring with a frosted hover state around targets.",
+  "Trailing Comet: small head with a light trail that follows movement.",
+  "Snap Outline: quick outline that locks onto interactive blocks.",
+  "Soft Square: rounded-square cursor for graphic layouts and cards.",
+  "Halo Pulse: subtle pulsing glow for high-end motion systems.",
+  "Magnetic Fill: cursor gently fills buttons and chips on hover.",
+  "Editorial Underline: underline-led hover accent for text-heavy pages.",
+  "Pixel Blink: tiny digital cursor with blinking hover feedback.",
+  "Ripple Dot: minimal dot with expanding ripples on interaction.",
+] as const;
+
 const OPENAI_API_URL = "https://api.openai.com/v1/responses";
 const MODEL = "gpt-5-mini";
+const TARGET_RENDERER_FILENAME = "components/public-preview-renderer.tsx";
 
 function normalizeScrapedContent(input: ProcessRequest["scrapedContent"]) {
   if (!input) {
@@ -93,6 +109,10 @@ function buildCreativeBriefRequest(
   brandColors: string[],
   designPreferences?: ProcessRequest["designPreferences"],
 ) {
+  const randomCursorDesign =
+    designPreferences?.cursorDesignName ??
+    CURSOR_PROMPT_OPTIONS[Math.floor(Math.random() * CURSOR_PROMPT_OPTIONS.length)];
+
   return `
 You are writing a world-class creative direction prompt for a premium landing page.
 You are building an Awwwards Site of the Year winner for 2027.
@@ -103,6 +123,7 @@ Your job:
 - make it feel like an "Awwwards Site of the Year winner for 2027"
 - tailor it to the business content and the user-selected design choices
 - stay grounded in the source material
+- this brief will be consumed by ${TARGET_RENDERER_FILENAME}, so keep decisions compatible with that renderer's structured landing page system
 
 Do not invent case studies, stats, testimonials, team members, founders, pricing, or guarantees.
 If something is missing, explicitly say it is not available and describe how the design should handle that absence.
@@ -126,12 +147,20 @@ Required structure:
 <motion_principles></motion_principles>
 <technical_architecture></technical_architecture>
 <quality_checklist></quality_checklist>
+<build_directive></build_directive>
 
 Creative standard:
 - premium, obsessive, publication-worthy, zero-generic
 - detailed like a senior creative director writing for a top-tier design/dev team
-- use the user's selected palette, font, philosophy, cursor, and motion choices as hard constraints
+- use the user's selected palette, font, philosophy, and motion choices as hard constraints
+- use the provided random cursor direction as a hard constraint
 - make each section exhaustive and visually specific
+- in <build_directive>, explicitly instruct the next model to build the landing page from this brief
+- in <build_directive>, explicitly say not to use a predefined template
+- in <build_directive>, explicitly say to generate a unique structure, section rhythm, and visual composition for this business
+- in <build_directive>, include the exact lines:
+  - "You are building an Awwwards Site of the Year winner for 2027."
+  - "Build this. Make it feel like the future already happened."
 
 Business source:
 <source_business>
@@ -144,7 +173,7 @@ Palette: ${designPreferences?.paletteName ?? "not provided"}
 Colors: ${brandColors.length ? brandColors.join(", ") : "none"}
 Typography: ${designPreferences?.fontFamilyName ?? "not provided"}
 Design philosophy: ${designPreferences?.designPhilosophyName ?? "not provided"}
-Cursor design: ${designPreferences?.cursorDesignName ?? "not provided"}
+Random cursor design: ${randomCursorDesign}
 Motion principle: ${designPreferences?.motionPrincipleName ?? "not provided"}
 Extra user notes: ${designPreferences?.userNotes?.trim() ? designPreferences.userNotes.trim() : "none"}
 </selected_design>
@@ -163,16 +192,21 @@ ${trimLargeInput(content.markdown)}
 function buildStructuredPrompt(creativeBrief: string) {
   return `
 You are turning a creative brief into the JSON blueprint for a bespoke landing page in Pitch.
+The JSON will be rendered by ${TARGET_RENDERER_FILENAME}.
 
 Below is the creative brief for the landing page:
 ${creativeBrief}
 
-Using that brief, output valid JSON matching the provided schema.
+Treat the <build_directive> section inside the brief as the primary instruction for how the page should be generated.
+
+Using that brief, especially the <build_directive>, output valid JSON matching the provided schema.
 
 Rules:
 - this is not a predefined template selection task
 - build a one-off landing page system that feels custom to this business
+- optimize for the fields and section system expected by ${TARGET_RENDERER_FILENAME}
 - decide the page rhythm, section order, visual system, and section variants from the brief
+- follow the <build_directive> as the source of truth for page generation intent
 - stay grounded in the source-backed parts of the brief
 - do not invent pricing, testimonials, case studies, founders, guarantees, or stats
 - if something is missing, reflect that in notes
