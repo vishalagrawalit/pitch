@@ -1,9 +1,10 @@
 "use client";
 
-import { Button, Select, SelectItem } from "@heroui/react";
+import { Select, SelectItem } from "@heroui/react";
 import type { Selection } from "@heroui/react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { LeadFilters, LeadSort } from "@/lib/leads";
 
 interface LeadFiltersProps {
@@ -13,6 +14,50 @@ interface LeadFiltersProps {
   onSortChange: (sort: LeadSort) => void;
   cities: string[];
   categories: string[];
+}
+
+const filterSelectClasses = {
+  base: "w-full",
+  trigger:
+    "h-14 border-slate-200 bg-white/88 pl-5 pr-12 shadow-none data-[hover=true]:border-slate-300",
+  value: "pr-4 text-[rgba(10,15,26,0.92)]",
+  selectorIcon: "absolute right-4 text-[rgba(10,15,26,0.62)]",
+  popoverContent: "border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.12)]",
+  listboxWrapper: "bg-white",
+};
+
+type FilterOption = {
+  value: string;
+  label: string;
+};
+
+function FilterSelect({
+  ariaLabel,
+  selectedKey,
+  onSelectionChange,
+  items,
+}: {
+  ariaLabel: string;
+  selectedKey: string;
+  onSelectionChange: (value: Selection) => void;
+  items: FilterOption[];
+}) {
+  return (
+    <Select
+      aria-label={ariaLabel}
+      className="w-full"
+      variant="bordered"
+      radius="lg"
+      disallowEmptySelection
+      classNames={filterSelectClasses}
+      selectorIcon={<ChevronDown className="h-4 w-4" />}
+      items={items}
+      selectedKeys={[selectedKey]}
+      onSelectionChange={onSelectionChange}
+    >
+      {(item) => <SelectItem key={item.value}>{item.label}</SelectItem>}
+    </Select>
+  );
 }
 
 function getSelectionValue(selection: Selection) {
@@ -35,56 +80,54 @@ export function LeadFiltersBar({
   ];
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap">
-      <Select
-        aria-label="filter by status"
-        className="max-w-xs"
-        selectedKeys={[filters.status ?? "all"]}
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <FilterSelect
+        ariaLabel="filter by status"
+        selectedKey={filters.status ?? "all"}
+        items={[
+          { value: "all", label: "all status" },
+          { value: "new", label: "new" },
+          { value: "draft", label: "draft" },
+          { value: "pitched", label: "pitched" },
+          { value: "converted", label: "converted" },
+        ]}
         onSelectionChange={(value) => {
           const next = getSelectionValue(value);
           onFiltersChange({ ...filters, status: next === "all" ? null : (next as LeadFilters["status"]) });
         }}
-      >
-        <SelectItem key="all">all status</SelectItem>
-        <SelectItem key="new">new</SelectItem>
-        <SelectItem key="pitched">pitched</SelectItem>
-        <SelectItem key="converted">converted</SelectItem>
-      </Select>
+      />
 
       {cities.length ? (
-        <Select
-          aria-label="filter by city"
-          className="max-w-xs"
+        <FilterSelect
+          ariaLabel="filter by city"
+          selectedKey={filters.city ?? "all"}
           items={cityItems}
-          selectedKeys={[filters.city ?? "all"]}
           onSelectionChange={(value) => {
             const next = getSelectionValue(value);
             onFiltersChange({ ...filters, city: next === "all" ? null : next });
           }}
-        >
-          {(city) => <SelectItem key={city.value}>{city.label}</SelectItem>}
-        </Select>
+        />
       ) : null}
 
       {categories.length ? (
-        <Select
-          aria-label="filter by category"
-          className="max-w-xs"
+        <FilterSelect
+          ariaLabel="filter by category"
+          selectedKey={filters.category ?? "all"}
           items={categoryItems}
-          selectedKeys={[filters.category ?? "all"]}
           onSelectionChange={(value) => {
             const next = getSelectionValue(value);
             onFiltersChange({ ...filters, category: next === "all" ? null : next });
           }}
-        >
-          {(category) => <SelectItem key={category.value}>{category.label}</SelectItem>}
-        </Select>
+        />
       ) : null}
 
-      <Select
-        aria-label="sort leads"
-        className="max-w-xs"
-        selectedKeys={[`${sort.field}-${sort.direction}`]}
+      <FilterSelect
+        ariaLabel="sort leads"
+        selectedKey={`${sort.field}-${sort.direction}`}
+        items={[
+          { value: "updated_at-desc", label: "recently updated" },
+          { value: "updated_at-asc", label: "least recently updated" },
+        ]}
         onSelectionChange={(value) => {
           const [field, direction] = getSelectionValue(value).split("-") as [
             LeadSort["field"],
@@ -92,17 +135,11 @@ export function LeadFiltersBar({
           ];
           onSortChange({ field, direction });
         }}
-      >
-        <SelectItem key="created_at-desc">newest first</SelectItem>
-        <SelectItem key="created_at-asc">oldest first</SelectItem>
-        <SelectItem key="rating-desc">highest rated</SelectItem>
-        <SelectItem key="rating-asc">lowest rated</SelectItem>
-        <SelectItem key="business_name-asc">name a-z</SelectItem>
-        <SelectItem key="business_name-desc">name z-a</SelectItem>
-      </Select>
+      />
 
       {hasFilters ? (
         <Button
+          className="xl:justify-self-start"
           radius="full"
           variant="light"
           startContent={<X className="h-4 w-4" />}

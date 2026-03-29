@@ -1,85 +1,132 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Button, Card, CardBody, Chip, Spinner } from "@heroui/react";
+import { useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Card, CardBody, Spinner } from "@heroui/react";
 import { toast } from "sonner";
 
+import {
+  dashboardOverviewQueryKey,
+  type DashboardOverviewData,
+  useDashboardOverview,
+} from "@/hooks/useDashboardOverview";
 import { MetricCard } from "@/components/metric-card";
 import { SetupWarning } from "@/components/setup-warning";
+import { Button } from "@/components/ui/button";
+import { PitchCard } from "@/components/ui/pitch-card";
+import { canTransitionLeadStatus, type SavedLead } from "@/lib/leads";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { formatDuration } from "@/lib/utils";
-
-type PreviewRow = {
-  id: string;
-  client_name: string;
-  original_url: string;
-  status: "draft" | "sent" | "feedback_received";
-  created_at: string;
-  slug: string;
-};
-
-type VisitRow = {
-  session_duration: number | null;
-};
 
 export default function DashboardPage() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const [loading, setLoading] = useState(Boolean(supabase));
-  const [previews, setPreviews] = useState<PreviewRow[]>([]);
-  const [stats, setStats] = useState({
+  const queryClient = useQueryClient();
+  const overviewQuery = useDashboardOverview();
+  const overview = overviewQuery.data;
+  const userId = overview?.userId ?? null;
+  const recentLeads = overview?.recentLeads ?? [];
+  const stats = overview?.stats ?? {
     totalPitches: 0,
     totalViews: 0,
     feedback: 0,
     sessionDuration: "0m",
-  });
+  };
 
-  useEffect(() => {
-    const client = supabase!;
-    if (!client) return;
+  function updateOverviewCache(updater: (current: DashboardOverviewData) => DashboardOverviewData) {
+    queryClient.setQueryData<DashboardOverviewData>(dashboardOverviewQueryKey, (current) => {
+      if (!current) return current;
+      return updater(current);
+    });
+  }
 
-    async function load() {
-      setLoading(true);
+  async function handleDeleteLead(leadId: string) {
+    const client = supabase;
+    if (!client || !userId) return;
 
-      const [{ data: previewData, error: previewError }, { data: visitData }, { data: feedbackData }] =
-        await Promise.all([
-          client
-            .from("client_previews")
-            .select("id, client_name, original_url, status, created_at, slug")
-            .order("created_at", { ascending: false })
-            .limit(6),
-          client.from("preview_visits").select("session_duration"),
-          client.from("client_feedback").select("id"),
-        ]);
+    const { error } = await client
+      .from("leads")
+      .delete()
+      .eq("id", leadId)
+      .eq("user_id", userId);
 
-      if (previewError) {
-        toast.error(previewError.message);
-        setLoading(false);
-        return;
-      }
-
-      const visits = (visitData as VisitRow[] | null) ?? [];
-      const feedback = (feedbackData as { id: string }[] | null) ?? [];
-      const previews = (previewData as PreviewRow[] | null) ?? [];
-      const totalDuration = visits.reduce((sum, visit) => sum + (visit.session_duration ?? 0), 0);
-      const avgDuration = visits.length ? Math.round(totalDuration / visits.length) : 0;
-
-      setPreviews(previews);
-      setStats({
-        totalPitches: previews.length,
-        totalViews: visits.length,
-        feedback: feedback.length,
-        sessionDuration: formatDuration(avgDuration),
-      });
-      setLoading(false);
+    if (error) {
+      toast.error(error.message);
+      return;
     }
 
-    void load();
-  }, [supabase]);
+    updateOverviewCache((current) => ({
+      ...current,
+      recentLeads: current.recentLeads.filter((lead) => lead.id !== leadId),
+    }));
+    toast.success("lead deleted");
+  }
+
+  async function handleStatusChange(leadId: string, nextStatus: "converted") {
+    const client = supabase;
+    if (!client || !userId) return;
+
+    const existingLead = recentLeads.find((lead) => lead.id === leadId);
+    if (!existingLead) return;
+
+    if (!canTransitionLeadStatus(existingLead.status, nextStatus)) {
+      toast.error(`cannot move a ${existingLead.status} lead to ${nextStatus}`);
+      return;
+    }
+
+    const { error } = await client
+      .from("leads")
+      .update({ status: nextStatus } as never)
+      .eq("id", leadId)
+      .eq("user_id", userId);
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+
+    updateOverviewCache((current) => ({
+      ...current,
+      recentLeads: current.recentLeads.map((lead) =>
+        lead.id === leadId ? ({ ...lead, status: nextStatus } as SavedLead) : lead,
+      ),
+    }));
+    toast.success("lead updated");
+  }
 
   return (
     <div className="space-y-6">
       <SetupWarning title="Connect Supabase to load your live dashboard numbers." />
+
+      <section
+        className="rounded-[2rem] border border-white/60 bg-[rgba(255,255,255,0.42)] p-6 backdrop-blur-2xl"
+        style={{
+          boxShadow:
+            "0 20px 70px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.72)",
+        }}
+      >
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <p className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.45)]">
+              overview
+            </p>
+            <h2 className="mt-4 text-4xl font-[260] leading-[0.95] tracking-[-0.06em] text-[#0A0F1A] sm:text-5xl">
+              your proposal workspace, in the same calm system.
+            </h2>
+            <p className="mt-4 max-w-xl text-base leading-7 text-[rgba(10,15,26,0.62)]">
+              keep an eye on live pitches, view momentum, and jump back into the previews that
+              need attention.
+            </p>
+          </div>
+          <Button
+            as={Link}
+            href="/dashboard/new"
+            radius="full"
+            className="h-12 bg-[#4DA6FF] px-6 text-[#0A0F1A]"
+          >
+            new pitch
+          </Button>
+        </div>
+      </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Total Pitches" value={stats.totalPitches} helper="all previews in your workspace" />
@@ -88,53 +135,60 @@ export default function DashboardPage() {
         <MetricCard label="Avg Session Duration" value={stats.sessionDuration} helper="how long prospects stick around" />
       </section>
 
-      <section className="glass-panel rounded-[30px] p-6">
+      <section
+        className="rounded-[2rem] border border-white/60 bg-[rgba(255,255,255,0.42)] p-6 backdrop-blur-2xl"
+        style={{
+          boxShadow:
+            "0 20px 70px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.72)",
+        }}
+      >
         <div className="mb-5 flex items-center justify-between">
           <div>
-            <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">recent pitches</p>
-            <h2 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold">
-              the latest proposal previews in your pipeline
+            <p className="text-[0.72rem] uppercase tracking-[0.35em] text-[rgba(10,15,26,0.45)]">
+              recent leads
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold text-[#0A0F1A]">
+              the latest leads in your pipeline
             </h2>
           </div>
-          <Button as={Link} href="/dashboard/new" color="primary" radius="full">
+          <Button
+            as={Link}
+            href="/dashboard/new"
+            radius="full"
+            className="bg-white/80 text-[#0A0F1A]"
+          >
             new pitch
           </Button>
         </div>
 
-        {loading ? (
+        {overviewQuery.isLoading ? (
           <div className="flex min-h-40 items-center justify-center">
             <Spinner color="primary" />
           </div>
-        ) : previews.length ? (
+        ) : recentLeads.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {previews.map((preview) => (
-              <Card key={preview.id} className="border border-white/60 bg-white/65">
-                <div className="h-32 bg-[linear-gradient(135deg,_rgba(124,58,237,0.9),_rgba(249,115,22,0.7))]" />
-                <CardBody className="gap-3">
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold">{preview.client_name}</p>
-                    <Chip size="sm" color="secondary" variant="flat">
-                      {preview.status}
-                    </Chip>
-                  </div>
-                  <p className="text-sm text-foreground-600">{preview.original_url}</p>
-                  <div className="flex gap-2">
-                    <Button as={Link} href={`/manage/${preview.id}`} size="sm" color="primary" variant="flat">
-                      open
-                    </Button>
-                    <Button as={Link} href={`/${preview.slug}`} size="sm" variant="light">
-                      view
-                    </Button>
-                  </div>
-                </CardBody>
-              </Card>
+            {recentLeads.map((lead) => (
+              <PitchCard
+                key={lead.id}
+                leadId={lead.id}
+                clientName={lead.business_name}
+                originalUrl={lead.website_url || "no website saved"}
+                status={lead.status}
+                updatedAt={lead.updated_at ?? lead.created_at}
+                locationText={lead.city || lead.address}
+                createPitchHref={`/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`}
+                openHref={lead.preview_id ? `/manage/${lead.preview_id}` : undefined}
+                viewHref={lead.preview?.slug ? `/${lead.preview.slug}` : undefined}
+                onStatusChange={handleStatusChange}
+                onDelete={() => handleDeleteLead(lead.id)}
+              />
             ))}
           </div>
         ) : (
-          <Card className="border border-dashed border-foreground-200 bg-white/55">
-            <CardBody className="gap-2 p-8 text-center text-foreground-600">
-              <p className="text-lg font-semibold">no pitches yet</p>
-              <p>create your first one from a live website and it’ll show up here.</p>
+          <Card className="border border-dashed border-[rgba(10,15,26,0.15)] bg-white/55">
+            <CardBody className="gap-2 p-8 text-center text-[rgba(10,15,26,0.62)]">
+              <p className="text-lg font-semibold text-[#0A0F1A]">no leads yet</p>
+              <p>save a few leads and they’ll show up here ordered by the latest update.</p>
             </CardBody>
           </Card>
         )}

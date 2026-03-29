@@ -37,18 +37,41 @@ export type SavedLead = {
   category: string | null;
   rating: number | null;
   source_query: string;
-  status: "new" | "pitched" | "converted";
+  status: "new" | "draft" | "pitched" | "converted";
   preview_id: string | null;
+  preview?: {
+    id: string;
+    slug: string;
+  } | null;
+  scraped_content?: Record<string, unknown> | null;
   created_at: string;
+  updated_at?: string;
 };
 
+export type LeadStatus = SavedLead["status"];
+
+const leadStatusTransitions: Record<LeadStatus, LeadStatus[]> = {
+  new: ["draft"],
+  draft: ["pitched"],
+  pitched: ["converted"],
+  converted: [],
+};
+
+export function getAllowedLeadStatusTransitions(status: LeadStatus): LeadStatus[] {
+  return leadStatusTransitions[status];
+}
+
+export function canTransitionLeadStatus(from: LeadStatus, to: LeadStatus) {
+  return leadStatusTransitions[from].includes(to);
+}
+
 export interface LeadFilters {
-  status?: "new" | "pitched" | "converted" | null;
+  status?: LeadStatus | null;
   city?: string | null;
   category?: string | null;
 }
 
 export interface LeadSort {
-  field: "created_at" | "rating" | "business_name";
+  field: "updated_at";
   direction: "asc" | "desc";
 }

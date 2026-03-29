@@ -4,14 +4,32 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import type { LeadFilters, LeadSort, SavedLead, SerpAPILead } from "@/lib/leads";
+import {
+  canTransitionLeadStatus,
+  type LeadFilters,
+  type LeadSort,
+  type SavedLead,
+  type SerpAPILead,
+} from "@/lib/leads";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function useLeads() {
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const [filters, setFilters] = useState<LeadFilters>({});
-  const [sort, setSort] = useState<LeadSort>({ field: "created_at", direction: "desc" });
+  const [filters, setFiltersState] = useState<LeadFilters>({});
+  const [sort, setSortState] = useState<LeadSort>({ field: "updated_at", direction: "desc" });
+  const [page, setPage] = useState(1);
+  const pageSize = 9;
+
+  function setFilters(filters: LeadFilters) {
+    setPage(1);
+    setFiltersState(filters);
+  }
+
+  function setSort(sort: LeadSort) {
+    setPage(1);
+    setSortState(sort);
+  }
 
   const userQuery = useQuery({
     queryKey: ["auth-user"],
@@ -26,25 +44,32 @@ export function useLeads() {
   const userId = userQuery.data?.id ?? null;
 
   const savedLeadsQuery = useQuery({
-    queryKey: ["leads", userId, filters, sort],
+    queryKey: ["leads", userId, filters, sort, page],
     queryFn: async () => {
-      if (!supabase || !userId) return [];
+      if (!supabase || !userId) return { leads: [], totalCount: 0 };
 
-      let query = supabase.from("leads").select("*").eq("user_id", userId);
+      let query = supabase
+        .from("leads")
+        .select("*, preview:client_previews!leads_preview_id_fkey(id, slug)", { count: "exact" })
+        .eq("user_id", userId);
 
       if (filters.status) query = query.eq("status", filters.status);
       if (filters.city) query = query.eq("city", filters.city);
       if (filters.category) query = query.eq("category", filters.category);
 
       query = query.order(sort.field, { ascending: sort.direction === "asc" });
+      query = query.range((page - 1) * pageSize, page * pageSize - 1);
 
-      const { data, error } = await query;
+      const { data, error, count } = await query;
       if (error) throw error;
 
-      return ((data as SavedLead[] | null) ?? []).map((lead) => ({
-        ...lead,
-        source_query: lead.source_query ?? "",
-      }));
+      return {
+        leads: ((data as SavedLead[] | null) ?? []).map((lead) => ({
+          ...lead,
+          source_query: lead.source_query ?? "",
+        })),
+        totalCount: count ?? 0,
+      };
     },
     enabled: Boolean(supabase && userId),
   });
@@ -221,10 +246,33 @@ export function useLeads() {
       previewId,
     }: {
       leadId: string;
-      status: "new" | "pitched" | "converted";
+      status: "new" | "draft" | "pitched" | "converted";
       previewId?: string | null;
     }) => {
       if (!supabase || !userId) throw new Error("Not authenticated");
+
+      const { data: existingLead, error: existingLeadError } = await supabase
+        .from("leads")
+        .select("status")
+        .eq("id", leadId)
+        .eq("user_id", userId)
+        .single();
+
+      if (existingLeadError) throw existingLeadError;
+
+      const currentStatus = (existingLead as { status: SavedLead["status"] } | null)?.status;
+
+      if (!currentStatus) {
+        throw new Error("lead not found");
+      }
+
+      if (currentStatus === status) {
+        return;
+      }
+
+      if (!canTransitionLeadStatus(currentStatus, status)) {
+        throw new Error(`cannot move a ${currentStatus} lead to ${status}`);
+      }
 
       const { error } = await supabase
         .from("leads")
@@ -240,10 +288,17 @@ export function useLeads() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
     },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Failed to update lead status");
+    },
   });
 
   return {
-    savedLeads: savedLeadsQuery.data ?? [],
+    savedLeads: savedLeadsQuery.data?.leads ?? [],
+    totalSavedLeads: savedLeadsQuery.data?.totalCount ?? 0,
+    currentPage: page,
+    setCurrentPage: setPage,
+    totalPages: Math.max(1, Math.ceil((savedLeadsQuery.data?.totalCount ?? 0) / pageSize)),
     isLoading: savedLeadsQuery.isLoading || userQuery.isLoading,
     filterOptions: filterOptionsQuery.data ?? { cities: [], categories: [] },
     filters,

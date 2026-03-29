@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { Button, Card, CardBody, Chip } from "@heroui/react";
+import { Card, CardBody, Chip } from "@heroui/react";
 import {
   ArrowRight,
   BadgeCheck,
@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { getPitchTemplate } from "@/lib/pitch-data";
 import { cn } from "@/lib/utils";
 

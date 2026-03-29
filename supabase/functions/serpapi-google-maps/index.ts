@@ -40,8 +40,14 @@ function deriveCity(query: string, address?: string) {
   return null;
 }
 
-function compact(values: Array<string | null | undefined>) {
-  return values.map((value) => value?.trim()).filter(Boolean) as string[];
+function compact(values: Array<unknown>) {
+  return values
+    .map((value) => (typeof value === "string" ? value.trim() : null))
+    .filter(Boolean) as string[];
+}
+
+function asArray<T>(value: T[] | null | undefined) {
+  return Array.isArray(value) ? value : [];
 }
 
 function formatMapsContext(
@@ -52,7 +58,7 @@ function formatMapsContext(
 ) {
   const bio = place.description ?? place.snippet ?? null;
   const reviews = compact(
-    [...(place.reviews ?? []), ...(place.user_reviews ?? [])].map(
+    [...asArray(place.reviews), ...asArray(place.user_reviews)].map(
       (review) => review.snippet ?? review.summary ?? review.text,
     ),
   ).slice(0, 3);
@@ -63,8 +69,8 @@ function formatMapsContext(
     place.address ?? null,
     place.phone ?? null,
     place.hours ?? place.open_state ?? null,
-    ...(place.service_options ?? []),
-    ...(place.extensions ?? []),
+    ...asArray(place.service_options),
+    ...asArray(place.extensions),
   ]);
 
   const sourceText = [

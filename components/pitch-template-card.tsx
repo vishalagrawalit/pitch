@@ -60,7 +60,7 @@ export function PitchTemplateCard({
 
         <CardBody className="gap-3 p-5">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-[family-name:var(--font-space-grotesk)] text-lg font-semibold">
+            <h3 className="text-lg font-semibold">
               {name}
             </h3>
             {active ? (

@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Button, Card, CardBody, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Textarea, useDisclosure } from "@heroui/react";
+import { Card, CardBody, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, useDisclosure } from "@heroui/react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
+import { TextAreaField, TextField } from "@/components/ui/fields";
 import { PublicPreviewRenderer } from "@/components/public-preview-renderer";
 import { SetupWarning } from "@/components/setup-warning";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -125,9 +127,9 @@ export default function PublicPreviewPage() {
             <>
               <ModalHeader>leave feedback</ModalHeader>
               <ModalBody className="gap-4">
-                <Input label="your name" value={clientName} onValueChange={setClientName} />
-                <Input label="your email" value={clientEmail} onValueChange={setClientEmail} />
-                <Textarea
+                <TextField label="your name" value={clientName} onValueChange={setClientName} />
+                <TextField label="your email" value={clientEmail} onValueChange={setClientEmail} />
+                <TextAreaField
                   label="feedback"
                   value={feedbackText}
                   onValueChange={setFeedbackText}

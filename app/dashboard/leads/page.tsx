@@ -4,17 +4,17 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  Button,
   Card,
   CardBody,
   Chip,
-  Input,
   Skeleton,
   Tab,
   Tabs,
 } from "@heroui/react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/ui/fields";
 import { searchLeads } from "@/lib/api/serpapi";
 import type { SavedLead, SerpAPILead } from "@/lib/leads";
 import { SetupWarning } from "@/components/setup-warning";
@@ -52,12 +52,15 @@ export default function LeadsPage() {
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SerpAPILead[]>([]);
   const [savedUrls, setSavedUrls] = useState<Set<string>>(new Set());
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [leadNotes, setLeadNotes] = useState<Record<string, string>>({});
   const [isSearching, startSearch] = useTransition();
   const [isCreatingPitch, startCreatePitch] = useTransition();
   const {
     savedLeads,
+    totalSavedLeads,
+    currentPage,
+    setCurrentPage,
+    totalPages,
     isLoading,
     filterOptions,
     filters,
@@ -73,10 +76,6 @@ export default function LeadsPage() {
     isDeleting,
   } = useLeads();
 
-  const selectedLeads = useMemo(
-    () => savedLeads.filter((lead) => selectedIds.includes(lead.id)),
-    [savedLeads, selectedIds],
-  );
   const websiteResults = useMemo(
     () => searchResults.filter((lead) => Boolean(lead.website_url)),
     [searchResults],
@@ -107,12 +106,6 @@ export default function LeadsPage() {
         sourceText: payload.sourceText,
         googleMapsUrl: payload.googleMapsUrl,
       }),
-    );
-  }
-
-  function toggleLeadSelection(leadId: string, selected: boolean) {
-    setSelectedIds((current) =>
-      selected ? [...new Set([...current, leadId])] : current.filter((id) => id !== leadId),
     );
   }
 
@@ -169,7 +162,6 @@ export default function LeadsPage() {
 
   function routeToPitch(lead: Pick<SavedLead, "id" | "business_name" | "website_url">) {
     startCreatePitch(async () => {
-      await updateLeadStatus({ leadId: lead.id, status: "pitched" });
       router.push(
         `/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`,
       );
@@ -181,7 +173,6 @@ export default function LeadsPage() {
     mapsPayload: { sourceText: string; googleMapsUrl: string | null },
   ) {
     startCreatePitch(async () => {
-      await updateLeadStatus({ leadId: lead.id, status: "pitched" });
       const contextKey = `maps-context:${lead.id}`;
       storeMapsDraft(contextKey, mapsPayload);
       router.push(
@@ -249,26 +240,6 @@ export default function LeadsPage() {
 
   async function handleDeleteLead(leadId: string) {
     await deleteLeads([leadId]);
-    setSelectedIds((current) => current.filter((id) => id !== leadId));
-  }
-
-  async function handleDeleteSelected() {
-    await deleteLeads(selectedIds);
-    setSelectedIds([]);
-  }
-
-  function handleCreateSelectedPitches() {
-    const leadWithWebsite = selectedLeads.find((lead) => Boolean(lead.website_url));
-    if (!leadWithWebsite) {
-      toast.error("pick at least one lead with a website");
-      return;
-    }
-
-    if (selectedLeads.length > 1) {
-      toast("starting with the first selected lead");
-    }
-
-    routeToPitch(leadWithWebsite);
   }
 
   return (
@@ -282,7 +253,7 @@ export default function LeadsPage() {
               <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">
                 lead discovery
               </p>
-              <h1 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-3xl font-semibold">
+              <h1 className="mt-2 text-3xl font-semibold">
                 find local businesses and turn them into pitch-ready leads
               </h1>
             </div>
@@ -322,12 +293,10 @@ export default function LeadsPage() {
           {tab === "search" ? (
             <div className="space-y-6">
               <div className="flex flex-col gap-3 lg:flex-row">
-                <Input
+                <TextField
                   value={query}
                   onValueChange={setQuery}
                   placeholder="barbers in zaandam"
-                  variant="bordered"
-                  radius="lg"
                   aria-label="search local businesses"
                 />
                 <Button
@@ -362,7 +331,7 @@ export default function LeadsPage() {
                         <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
                           has website
                         </p>
-                        <h2 className="mt-1 font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold">
+                        <h2 className="mt-1 text-2xl font-semibold">
                           follow the normal scrape flow
                         </h2>
                       </div>
@@ -405,7 +374,7 @@ export default function LeadsPage() {
                         <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
                           no website
                         </p>
-                        <h2 className="mt-1 font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold">
+                        <h2 className="mt-1 text-2xl font-semibold">
                           build from google maps details + your notes
                         </h2>
                       </div>
@@ -459,21 +428,18 @@ export default function LeadsPage() {
           ) : (
             <SavedLeadsList
               leads={savedLeads}
+              totalCount={totalSavedLeads}
               filters={filters}
               onFiltersChange={setFilters}
               sort={sort}
               onSortChange={setSort}
               cities={filterOptions.cities}
               categories={filterOptions.categories}
-              selectedIds={selectedIds}
-              onToggleLead={toggleLeadSelection}
-              onSelectAll={() => setSelectedIds(savedLeads.map((lead) => lead.id))}
-              onDeselectAll={() => setSelectedIds([])}
-              onDeleteSelected={handleDeleteSelected}
-              onCreatePitches={handleCreateSelectedPitches}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
               onDeleteLead={handleDeleteLead}
               onStatusChange={(leadId, status) => updateLeadStatus({ leadId, status })}
-              isDeleting={isDeleting || isLoading}
             />
           )}
         </CardBody>

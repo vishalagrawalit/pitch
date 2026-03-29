@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, CardBody, Checkbox, Chip, Link as HeroLink, Textarea } from "@heroui/react";
+import { Checkbox, Chip, Link as HeroLink } from "@heroui/react";
 import {
   Bookmark,
   Check,
@@ -14,6 +14,9 @@ import {
   Star,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { TextAreaField } from "@/components/ui/fields";
+import { ShowcaseCard, ShowcaseCardBody, ShowcaseCardMedia } from "@/components/ui/showcase-card";
 import type { SerpAPILead } from "@/lib/leads";
 
 interface LeadCardProps {
@@ -53,8 +56,9 @@ export function LeadCard({
   };
 
   return (
-    <Card className="glass-panel h-full rounded-[28px] border-white/60">
-      <CardBody className="gap-4 p-5">
+    <ShowcaseCard className="h-full">
+      <ShowcaseCardMedia />
+      <ShowcaseCardBody className="h-full">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {isSelectable ? (
@@ -66,7 +70,7 @@ export function LeadCard({
             ) : null}
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-[family-name:var(--font-space-grotesk)] text-lg font-semibold">
+                <h3 className="text-lg font-semibold">
                   {lead.business_name}
                 </h3>
                 {isSaved ? (
@@ -141,7 +145,7 @@ export function LeadCard({
                 </div>
               ) : null}
             </div>
-            <Textarea
+            <TextAreaField
               label="extra details for ai"
               placeholder="add anything useful here: services, vibe, pricing hints, what they’re known for, anything you noticed on maps or instagram..."
               minRows={4}
@@ -194,7 +198,7 @@ export function LeadCard({
             </Button>
           ) : null}
         </div>
-      </CardBody>
-    </Card>
+      </ShowcaseCardBody>
+    </ShowcaseCard>
   );
 }

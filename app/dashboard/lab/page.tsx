@@ -2,17 +2,16 @@
 
 import { useMemo, useState, useTransition } from "react";
 import {
-  Button,
   Card,
   CardBody,
-  Input,
   Tab,
   Tabs,
-  Textarea,
 } from "@heroui/react";
 import { toast } from "sonner";
 
 import { SetupWarning } from "@/components/setup-warning";
+import { Button } from "@/components/ui/button";
+import { LargeTextAreaField, TextAreaField, TextField } from "@/components/ui/fields";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { invokeWithAuth, readFunctionError } from "@/lib/supabase/invoke";
 
@@ -113,11 +112,11 @@ export default function FunctionLabPage() {
     <div className="space-y-6">
       <SetupWarning title="Function Lab hits your real `firecrawl-scrape` and `process-content` edge functions." />
 
-      <Card className="glass-panel rounded-[32px]">
-        <CardBody className="gap-6 p-6">
+      <Card className="glass-panel min-h-[calc(100vh-12rem)] rounded-[32px]">
+        <CardBody className="flex h-full min-h-[calc(100vh-12rem)] flex-col gap-6 p-6">
           <div>
             <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">function lab</p>
-            <h1 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-3xl font-semibold">
+            <h1 className="mt-2 text-3xl font-semibold">
               test scrape and ai processing with custom input
             </h1>
           </div>
@@ -133,56 +132,57 @@ export default function FunctionLabPage() {
           </Tabs>
 
           {tab === "scrape" ? (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 md:flex-row">
-                <Input
+            <div className="flex min-h-0 flex-1 flex-col gap-4">
+              <div className="flex flex-col gap-3 md:flex-row md:items-end">
+                <TextField
                   label="website url"
                   value={url}
                   onValueChange={setUrl}
-                  variant="bordered"
-                  radius="lg"
+                  className="flex-1"
                 />
-                <Button color="primary" radius="full" isLoading={isPending} onPress={runScrape}>
+                <Button color="primary" radius="full" isLoading={isPending} onPress={runScrape} className="md:self-end">
                   run scrape
                 </Button>
               </div>
-              <Textarea
+              <LargeTextAreaField
                 label="scrape response"
-                minRows={18}
                 value={scrapeJson}
                 onValueChange={setScrapeJson}
               />
             </div>
           ) : (
-            <div className="space-y-4">
-              <Input
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+              <TextField
                 label="brand colors"
                 description="comma-separated hex values"
                 value={brandColors}
                 onValueChange={setBrandColors}
-                variant="bordered"
-                radius="lg"
               />
-              <Textarea
+              <TextAreaField
                 label="custom input"
                 description="paste raw markdown or edited website copy here"
                 minRows={10}
                 value={customInput}
                 onValueChange={setCustomInput}
+                classNames={{
+                  input: "whitespace-pre-wrap break-all font-mono text-sm",
+                }}
               />
-              <Textarea
+              <TextAreaField
                 label="scraped content json"
                 description="optional: paste the scrape output if you want richer ai context"
                 minRows={12}
                 value={scrapeJson}
                 onValueChange={setScrapeJson}
+                classNames={{
+                  input: "whitespace-pre-wrap break-all font-mono text-sm",
+                }}
               />
               <Button color="primary" radius="full" isLoading={isPending} onPress={runProcessing}>
                 run ai processing
               </Button>
-              <Textarea
+              <LargeTextAreaField
                 label="ai response"
-                minRows={18}
                 value={processJson}
                 onValueChange={setProcessJson}
               />

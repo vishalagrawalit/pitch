@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Card, CardBody, Input, Switch } from "@heroui/react";
+import { Card, CardBody, Switch } from "@heroui/react";
 import { toast } from "sonner";
 
 import { EmailConnectionCard } from "@/components/email-connection-card";
 import { SetupWarning } from "@/components/setup-warning";
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/ui/fields";
 import { useEmailConnections } from "@/hooks/useEmailConnections";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -124,49 +126,49 @@ export default function SettingsPage() {
         <CardBody className="gap-6 p-6">
           <div>
             <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">creator profile</p>
-            <h1 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-3xl font-semibold">
+            <h1 className="mt-2 text-3xl font-semibold">
               shape how your studio appears on every pitch
             </h1>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <Input
+            <TextField
               label="full name"
               value={profile?.full_name ?? ""}
               onValueChange={(value) => updateField("full_name", value)}
             />
-            <Input
+            <TextField
               label="business name"
               value={profile?.business_name ?? ""}
               onValueChange={(value) => updateField("business_name", value)}
             />
-            <Input
+            <TextField
               label="tagline"
               value={profile?.tagline ?? ""}
               onValueChange={(value) => updateField("tagline", value)}
               className="md:col-span-2"
             />
-            <Input
+            <TextField
               label="public email"
               value={profile?.public_email ?? ""}
               onValueChange={(value) => updateField("public_email", value)}
             />
-            <Input
+            <TextField
               label="website"
               value={profile?.website_url ?? ""}
               onValueChange={(value) => updateField("website_url", value)}
             />
-            <Input
+            <TextField
               label="linkedin"
               value={profile?.linkedin_url ?? ""}
               onValueChange={(value) => updateField("linkedin_url", value)}
             />
-            <Input
+            <TextField
               label="twitter"
               value={profile?.twitter_url ?? ""}
               onValueChange={(value) => updateField("twitter_url", value)}
             />
-            <Input
+            <TextField
               label="instagram"
               value={profile?.instagram_url ?? ""}
               onValueChange={(value) => updateField("instagram_url", value)}

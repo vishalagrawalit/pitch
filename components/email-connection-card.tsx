@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Button,
   Card,
   CardBody,
   Chip,
@@ -16,6 +15,7 @@ import {
 } from "@heroui/react";
 import { CheckCircle2, Mail, PlugZap, Unplug } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { Database } from "@/types/database";
 
 type EmailConnection = Database["public"]["Tables"]["email_connections"]["Row"];
@@ -93,7 +93,7 @@ export function EmailConnectionCard({
                   <p className="text-xs uppercase tracking-[0.3em] text-foreground-500">
                     gmail outreach
                   </p>
-                  <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-semibold">
+                  <h2 className="text-2xl font-semibold">
                     send pitches from your own inbox
                   </h2>
                 </div>

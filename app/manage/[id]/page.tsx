@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Card, CardBody, Input, Select, SelectItem, Tab, Tabs, Textarea } from "@heroui/react";
+import { Card, CardBody, Select, SelectItem, Tab, Tabs } from "@heroui/react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
+import { TextAreaField, TextField } from "@/components/ui/fields";
 import { SetupWarning } from "@/components/setup-warning";
 import { getPitchTemplate, pitchTemplates } from "@/lib/pitch-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -223,7 +225,7 @@ export default function ManagePitchPage() {
                   see exactly what the client sees
                 </h2>
               </div>
-              <Input readOnly value={preview ? `${getBaseUrl()}/${preview.slug}` : ""} />
+              <TextField readOnly value={preview ? `${getBaseUrl()}/${preview.slug}` : ""} />
             </div>
             <div
               className="overflow-hidden rounded-[28px] border border-white/60 bg-white/70"
@@ -243,7 +245,7 @@ export default function ManagePitchPage() {
         <Card className="glass-panel rounded-[32px]">
           <CardBody className="gap-4 p-5">
             <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">quick edit</p>
-            <Textarea
+            <TextAreaField
               minRows={16}
               value={jsonDraft}
               onValueChange={setJsonDraft}
