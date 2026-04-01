@@ -14,7 +14,7 @@ import {
   ModalHeader,
   useDisclosure,
 } from "@heroui/react";
-import { MessageSquareQuote, Monitor, Smartphone, TabletSmartphone } from "lucide-react";
+import { Menu, MessageSquareQuote, Monitor, Smartphone, TabletSmartphone, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PitchButton } from "@/components/ui/button";
@@ -79,6 +79,8 @@ function PublicPreviewShell({
   children: React.ReactNode;
   sidebarFooter?: React.ReactNode;
 }) {
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
   return (
     <div
       className="relative flex min-h-screen overflow-hidden bg-[#F7FAFF] text-[#0A0F1A]"
@@ -110,8 +112,32 @@ function PublicPreviewShell({
         }}
       />
 
+      <button
+        type="button"
+        onClick={() => setIsSidebarOpen((current) => !current)}
+        className="fixed left-4 top-4 z-50 flex h-12 w-12 items-center justify-center rounded-full border border-white/70 bg-[rgba(255,255,255,0.78)] text-[#0A0F1A] shadow-[0_14px_32px_rgba(77,166,255,0.12)] backdrop-blur-2xl transition hover:bg-white md:hidden"
+        aria-label={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
+        aria-expanded={isSidebarOpen}
+      >
+        {isSidebarOpen ? <X className="h-5 w-5" strokeWidth={2.2} /> : <Menu className="h-5 w-5" strokeWidth={2.2} />}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsSidebarOpen(false)}
+        className={cn(
+          "fixed inset-0 z-30 bg-[#0A0F1A]/28 backdrop-blur-[2px] transition md:hidden",
+          isSidebarOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+        )}
+        aria-label="Close sidebar overlay"
+      />
+
       <aside
-        className="fixed bottom-4 left-4 top-4 z-40 flex w-[280px] flex-col overflow-y-auto rounded-[28px] border border-white/60 bg-[rgba(255,255,255,0.5)] p-5 backdrop-blur-2xl"
+        className={cn(
+          "fixed bottom-4 left-4 top-4 z-40 flex w-[280px] flex-col overflow-y-auto rounded-[28px] border border-white/60 bg-[rgba(255,255,255,0.5)] p-5 backdrop-blur-2xl transition-transform duration-300",
+          isSidebarOpen ? "translate-x-0" : "-translate-x-[calc(100%+1.5rem)]",
+          "md:translate-x-0",
+        )}
         style={{
           boxShadow:
             "0 20px 70px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.7)",
@@ -120,6 +146,7 @@ function PublicPreviewShell({
         <div className="mb-8">
           <Link
             href="/"
+            onClick={() => setIsSidebarOpen(false)}
             className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)] transition-colors hover:text-[rgba(10,15,26,0.95)]"
           >
             Pitch
@@ -130,7 +157,7 @@ function PublicPreviewShell({
       </aside>
 
       <div className="relative z-10 flex min-h-screen flex-1 flex-col md:pl-[300px]">
-        <main className="flex-1 px-4 pb-10 pt-4 md:px-6">
+        <main className="flex-1 px-4 pb-10 pt-20 md:px-6 md:pt-4">
           <div className="mx-auto w-full max-w-[1200px]">{children}</div>
         </main>
       </div>
@@ -152,6 +179,7 @@ export default function PublicPreviewPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [viewport, setViewport] = useState<keyof typeof viewportWidths>("desktop");
   const isEmbed = searchParams.get("embed") === "1";
+  const isDesktopViewport = viewport === "desktop";
 
   useEffect(() => {
     const client = supabase!;
@@ -355,18 +383,31 @@ export default function PublicPreviewPage() {
                 ) : null}
 
                 {preview ? (
-                  <div className="relative h-full px-3 pb-0 pt-3 md:px-4 md:pt-4">
+                  <div
+                    className={cn(
+                      "relative h-full pb-0",
+                      isDesktopViewport ? "px-0 pt-0" : "px-3 pt-3 md:px-4 md:pt-4",
+                    )}
+                  >
                     <div
-                      className="mx-auto h-full overflow-hidden rounded-[34px] border border-white/70 bg-[linear-gradient(180deg,rgba(232,243,255,0.9),rgba(214,235,255,0.72))] shadow-[0_18px_70px_rgba(58,30,102,0.08)]"
+                      className={cn(
+                        "h-full overflow-hidden border border-white/70 bg-[linear-gradient(180deg,rgba(232,243,255,0.9),rgba(214,235,255,0.72))] shadow-[0_18px_70px_rgba(58,30,102,0.08)]",
+                        isDesktopViewport
+                          ? "mx-0 min-h-[calc(100vh-12rem)] rounded-none border-x-0 border-b-0"
+                          : "mx-auto rounded-[34px]",
+                      )}
                       style={{
-                        width: viewportWidths[viewport],
+                        width: isDesktopViewport ? "100%" : viewportWidths[viewport],
                         maxWidth: "100%",
                       }}
                     >
                       <iframe
                         src={`/${params.userPrefix}/${params.clientSlug}?embed=1`}
                         title={preview.client_name}
-                        className="block h-full min-h-[560px] w-full rounded-[34px] border-0 bg-white"
+                        className={cn(
+                          "block h-full min-h-[560px] w-full border-0 bg-white",
+                          isDesktopViewport ? "rounded-none" : "rounded-[34px]",
+                        )}
                         scrolling="yes"
                       />
                     </div>

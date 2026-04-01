@@ -1,10 +1,7 @@
 /// <reference path="../_shared/deno-types.d.ts" />
 
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
-import {
-  generateLandingPageFromBrief,
-  type ProcessRequest,
-} from "../_shared/process-content.ts";
+import { createOrContinueLandingGenerationJob, type ProcessRequest } from "../_shared/landing-generation.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
@@ -13,8 +10,7 @@ Deno.serve(async (request) => {
 
   try {
     const body = (await request.json()) as ProcessRequest;
-    const result = await generateLandingPageFromBrief(body);
-    return jsonResponse(result);
+    return await createOrContinueLandingGenerationJob(request, body);
   } catch (error) {
     return jsonResponse(
       {

@@ -58,6 +58,71 @@ export type Database = {
         };
         Update: Partial<Database["public"]["Tables"]["client_previews"]["Row"]>;
       };
+      landing_runtime_contracts: {
+        Row: {
+          id: string;
+          version: string;
+          contract_text: string;
+          source_model: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["landing_runtime_contracts"]["Row"]> & {
+          version: string;
+          contract_text: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["landing_runtime_contracts"]["Row"]>;
+      };
+      landing_generation_jobs: {
+        Row: {
+          id: string;
+          preview_id: string;
+          user_id: string;
+          runtime_contract_version: string;
+          status: Database["public"]["Enums"]["landing_generation_status"];
+          current_stage: string;
+          progress_summary: Json;
+          repair_count: number;
+          failure_message: string | null;
+          started_at: string | null;
+          completed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["landing_generation_jobs"]["Row"]> & {
+          preview_id: string;
+          user_id: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["landing_generation_jobs"]["Row"]>;
+      };
+      landing_generation_artifacts: {
+        Row: {
+          id: string;
+          job_id: string;
+          step: string;
+          step_label: string;
+          slot_index: number;
+          target_step: string;
+          status: string;
+          prompt_input: string | null;
+          output_text: string | null;
+          validator_result: Json;
+          retry_count: number;
+          duration_ms: number | null;
+          error_message: string | null;
+          metadata: Json;
+          started_at: string | null;
+          completed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["landing_generation_artifacts"]["Row"]> & {
+          job_id: string;
+          step: string;
+          step_label: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["landing_generation_artifacts"]["Row"]>;
+      };
       preview_visits: {
         Row: {
           id: string;
@@ -195,6 +260,16 @@ export type Database = {
       preview_status: "draft" | "sent" | "feedback_received";
       lead_status: "new" | "pitched" | "converted";
       email_status: "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed";
+      landing_generation_status:
+        | "queued"
+        | "planning"
+        | "generating_sections"
+        | "assembling"
+        | "retrying"
+        | "polishing"
+        | "partial"
+        | "complete"
+        | "failed";
     };
     CompositeTypes: Record<string, never>;
   };

@@ -1419,63 +1419,6 @@ function NewPitchContent() {
                   generate landing page
                 </PitchButton>
               </div>
-
-              {generatedLandingPageCode ? (
-                <>
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">landing page ready</p>
-                    <h3 className="mt-2 text-2xl font-semibold">
-                      save this pitch when it looks right
-                    </h3>
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <Card className="pitch_glass-panel rounded-[28px] border-white/60">
-                      <CardBody className="gap-3 p-5">
-                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">palette</p>
-                        <p className="font-semibold">{palette.name}</p>
-                      </CardBody>
-                    </Card>
-                    <Card className="pitch_glass-panel rounded-[28px] border-white/60">
-                      <CardBody className="gap-3 p-5">
-                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">font</p>
-                        <p className="font-semibold">{font.name}</p>
-                      </CardBody>
-                    </Card>
-                    <Card className="pitch_glass-panel rounded-[28px] border-white/60">
-                      <CardBody className="gap-3 p-5">
-                        <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">fallback shell</p>
-                        <p className="font-semibold">{font.mapsToTemplate}</p>
-                      </CardBody>
-                    </Card>
-                  </div>
-
-                  <PitchLargeTextAreaField
-                    label="processed schema metadata"
-                    description="internal payload with the selected design choices and saved brief references"
-                    value={processedSchema ? JSON.stringify(processedSchema, null, 2) : ""}
-                    readOnly
-                    classNames={cleanTextareaClasses}
-                  />
-
-                  <PitchLargeTextAreaField
-                    label="generated landing page code"
-                    description="this is the code generated from the saved style brief and used in the preview renderer"
-                    value={generatedLandingPageCode}
-                    readOnly
-                    classNames={{
-                      ...cleanTextareaClasses,
-                      input: "whitespace-pre-wrap break-all font-mono text-xs leading-6 text-[rgba(10,15,26,0.86)]",
-                    }}
-                  />
-
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    <PitchButton color="primary" radius="full" isLoading={isPending} onPress={savePitch}>
-                      save pitch
-                    </PitchButton>
-                  </div>
-                </>
-              ) : null}
             </div>
           ) : null}
         </CardBody>

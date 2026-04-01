@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Card, CardBody, Chip, Progress } from "@heroui/react";
+import { Card, CardBody, Chip, Spinner } from "@heroui/react";
 import {
   Code2,
   Download,
   Monitor,
+  Sparkles,
   SendHorizontal,
   Smartphone,
   TabletSmartphone,
@@ -57,6 +58,76 @@ type FeedbackRow = {
   created_at: string;
 };
 
+type StageStatus = "pending" | "running" | "completed" | "failed" | "skipped";
+type GenerationStatus =
+  | "queued"
+  | "planning"
+  | "generating_sections"
+  | "assembling"
+  | "retrying"
+  | "polishing"
+  | "partial"
+  | "complete"
+  | "failed";
+
+type GenerationJobRow = {
+  id: string;
+  preview_id: string;
+  status: GenerationStatus;
+  current_stage: string;
+  failure_message: string | null;
+  completed_at: string | null;
+};
+
+type GenerationArtifactRow = {
+  id: string;
+  step: string;
+  step_label: string;
+  slot_index: number;
+  target_step: string;
+  status: StageStatus;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  output_text: string | null;
+  updated_at: string;
+};
+
+type StageView = {
+  stepNumber: number;
+  stepKey: string;
+  label: string;
+  status: StageStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  errorMessage?: string;
+};
+
+type GenerationSnapshot = {
+  jobId: string;
+  previewId: string;
+  status: GenerationStatus;
+  currentStage: string;
+  stages: StageView[];
+  latestCode: string | null;
+  failureMessage: string | null;
+};
+
+const generationStages = [
+  { stepNumber: 0, stepKey: "prompt_0", label: "set the build rules" },
+  { stepNumber: 1, stepKey: "prompt_1", label: "map the page flow" },
+  { stepNumber: 2, stepKey: "prompt_2", label: "shape section 1" },
+  { stepNumber: 3, stepKey: "prompt_3", label: "shape section 2" },
+  { stepNumber: 4, stepKey: "prompt_4", label: "shape section 3" },
+  { stepNumber: 5, stepKey: "prompt_5", label: "shape section 4" },
+  { stepNumber: 6, stepKey: "prompt_6", label: "shape section 5" },
+  { stepNumber: 7, stepKey: "prompt_7", label: "shape section 6" },
+  { stepNumber: 8, stepKey: "prompt_8", label: "shape section 7" },
+  { stepNumber: 9, stepKey: "prompt_9", label: "stitch the page together" },
+  { stepNumber: 10, stepKey: "prompt_10", label: "repair rough edges" },
+  { stepNumber: 11, stepKey: "prompt_11", label: "final creative pass" },
+] as const;
+
 const viewportWidths = {
   desktop: "100%",
   tablet: "820px",
@@ -68,6 +139,89 @@ const viewportOptions = [
   { key: "tablet", label: "tablet", icon: TabletSmartphone },
   { key: "mobile", label: "mobile", icon: Smartphone },
 ] as const;
+
+function getArtifact(
+  artifacts: GenerationArtifactRow[],
+  step: string,
+  slotIndex?: number | null,
+  targetStep = "",
+) {
+  return artifacts.find(
+    (artifact) =>
+      artifact.step === step &&
+      artifact.slot_index === (slotIndex ?? -1) &&
+      artifact.target_step === targetStep,
+  );
+}
+
+function deriveGenerationStages(artifacts: GenerationArtifactRow[]) {
+  const planArtifact = getArtifact(artifacts, "prompt_1");
+  let plannedSectionCount = 7;
+
+  if (planArtifact?.output_text) {
+    try {
+      const parsed = JSON.parse(planArtifact.output_text) as { sections?: unknown[] };
+      plannedSectionCount = Array.isArray(parsed.sections) ? Math.min(parsed.sections.length, 7) : 7;
+    } catch {
+      plannedSectionCount = 7;
+    }
+  }
+
+  return generationStages.map((stage) => {
+    if (stage.stepKey >= "prompt_2" && stage.stepKey <= "prompt_8") {
+      const slotIndex = stage.stepNumber - 2;
+      const artifact = getArtifact(artifacts, stage.stepKey, slotIndex);
+      if (slotIndex >= plannedSectionCount) {
+        return {
+          stepNumber: stage.stepNumber,
+          stepKey: stage.stepKey,
+          label: stage.label,
+          status: "skipped" as const,
+          startedAt: null,
+          completedAt: null,
+        };
+      }
+
+      return {
+        stepNumber: stage.stepNumber,
+        stepKey: stage.stepKey,
+        label: stage.label,
+        status: artifact?.status ?? "pending",
+        startedAt: artifact?.started_at ?? null,
+        completedAt: artifact?.completed_at ?? null,
+        errorMessage: artifact?.error_message ?? undefined,
+      };
+    }
+
+    if (stage.stepKey === "prompt_10") {
+      const repairArtifacts = artifacts
+        .filter((artifact) => artifact.step === "prompt_10")
+        .sort((left, right) => left.updated_at.localeCompare(right.updated_at));
+      const latestRepair = repairArtifacts.at(-1);
+
+      return {
+        stepNumber: stage.stepNumber,
+        stepKey: stage.stepKey,
+        label: stage.label,
+        status: latestRepair?.status ?? "pending",
+        startedAt: latestRepair?.started_at ?? null,
+        completedAt: latestRepair?.completed_at ?? null,
+        errorMessage: latestRepair?.error_message ?? undefined,
+      };
+    }
+
+    const artifact = getArtifact(artifacts, stage.stepKey);
+    return {
+      stepNumber: stage.stepNumber,
+      stepKey: stage.stepKey,
+      label: stage.label,
+      status: artifact?.status ?? "pending",
+      startedAt: artifact?.started_at ?? null,
+      completedAt: artifact?.completed_at ?? null,
+      errorMessage: artifact?.error_message ?? undefined,
+    };
+  });
+}
 
 export default function ManagePitchPage() {
   const params = useParams<{ id: string }>();
@@ -84,8 +238,8 @@ export default function ManagePitchPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isGeneratingLandingPage, setIsGeneratingLandingPage] = useState(false);
   const [isApplyingDesignPrompt, setIsApplyingDesignPrompt] = useState(false);
-  const [streamStatusMessages, setStreamStatusMessages] = useState<string[]>([]);
-  const [activeStreamStage, setActiveStreamStage] = useState("");
+  const [generationSnapshot, setGenerationSnapshot] = useState<GenerationSnapshot | null>(null);
+  const [previewRefreshToken, setPreviewRefreshToken] = useState(0);
   const [isPending, startTransition] = useTransition();
   const isDesktopViewport = viewport === "desktop";
 
@@ -96,6 +250,15 @@ export default function ManagePitchPage() {
   );
 
   const shouldAutogenerate = searchParams.get("generate") === "1";
+  const stageRail = generationSnapshot?.stages ?? generationStages.map((stage) => ({
+    stepNumber: stage.stepNumber,
+    stepKey: stage.stepKey,
+    label: stage.label,
+    status: "pending" as const,
+    startedAt: null,
+    completedAt: null,
+  }));
+  const generationStatusLabel = generationSnapshot?.status.replace(/_/g, " ") ?? "idle";
 
   const startLandingPageGeneration = useCallback(async (previewRow: PreviewRow) => {
     const client = supabase;
@@ -116,57 +279,56 @@ export default function ManagePitchPage() {
 
     setCanvasMode("code");
     setIsGeneratingLandingPage(true);
-    setCodeDraft("");
-    setStreamStatusMessages(["queued up the landing page build"]);
-    setActiveStreamStage("code_preview");
+    setGenerationSnapshot(null);
 
     try {
-      setStreamStatusMessages([
-        "queued up the landing page build",
-        "openai is writing the landing page code",
-      ]);
+      let finished = false;
 
-      const result = await invokeWithAuth<{
-        code?: string;
-        error?: string;
-      }>(client, "generate-landing-page", {
-        creativeBrief: previewRow.style_brief,
-      });
+      while (!finished) {
+        const result = await invokeWithAuth<GenerationSnapshot & { error?: string }>(
+          client,
+          "generate-landing-page",
+          {
+            previewId: previewRow.id,
+            creativeBrief: previewRow.style_brief,
+          },
+        );
 
-      if (result.error) {
-        throw result.error;
+        if (result.error) {
+          throw result.error;
+        }
+
+        const snapshot = result.data;
+        if (!snapshot) {
+          throw new Error("landing page generation came back empty.");
+        }
+
+        setGenerationSnapshot(snapshot);
+
+        if (snapshot.latestCode?.trim()) {
+          setCodeDraft(snapshot.latestCode);
+          setPreview((current) =>
+            current
+              ? {
+                  ...current,
+                  generated_landing_page_code: snapshot.latestCode,
+                }
+              : current,
+          );
+          setPreviewRefreshToken((current) => current + 1);
+        }
+
+        if (snapshot.status === "complete") {
+          finished = true;
+          toast.success("landing page code generated.");
+        } else if (snapshot.status === "failed") {
+          throw new Error(snapshot.failureMessage ?? "landing page generation failed.");
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
       }
 
-      const finalCode = result.data?.code?.trim();
-      if (!finalCode) {
-        throw new Error("landing page generation came back empty.");
-      }
-
-      setCodeDraft(finalCode);
-      setActiveStreamStage("complete");
-      setStreamStatusMessages((current) => [...current, "landing page direction is ready"]);
-
-      const { error } = await client
-        .from("client_previews")
-        .update({
-          generated_landing_page_code: finalCode,
-        } as never)
-        .eq("id", previewRow.id);
-
-      if (error) {
-        throw new Error(error.message);
-      }
-
-      setPreview((current) =>
-        current
-          ? {
-              ...current,
-              generated_landing_page_code: finalCode,
-            }
-          : current,
-      );
       router.replace(`/manage/${previewRow.id}`);
-      toast.success("landing page code generated.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "landing page generation failed.");
     } finally {
@@ -180,7 +342,11 @@ export default function ManagePitchPage() {
 
     async function load() {
       setIsLoading(true);
-      const [{ data: previewData, error: previewError }, { data: feedbackData, error: feedbackError }] =
+      const [
+        { data: previewData, error: previewError },
+        { data: feedbackData, error: feedbackError },
+        { data: jobData, error: jobError },
+      ] =
         await Promise.all([
           client
             .from("client_previews")
@@ -194,6 +360,11 @@ export default function ManagePitchPage() {
             .select("id, feedback_text, client_name, created_at")
             .eq("preview_id", params.id)
             .order("created_at", { ascending: false }),
+          client
+            .from("landing_generation_jobs")
+            .select("id, preview_id, status, current_stage, failure_message, completed_at")
+            .eq("preview_id", params.id)
+            .maybeSingle(),
         ]);
 
       if (previewError) {
@@ -204,6 +375,12 @@ export default function ManagePitchPage() {
 
       if (feedbackError) {
         toast.error(feedbackError.message);
+        setIsLoading(false);
+        return;
+      }
+
+      if (jobError) {
+        toast.error(jobError.message);
         setIsLoading(false);
         return;
       }
@@ -226,6 +403,40 @@ export default function ManagePitchPage() {
             2,
           ),
       );
+
+      if (jobData) {
+        const { data: artifactData, error: artifactError } = await client
+          .from("landing_generation_artifacts")
+          .select("id, step, step_label, slot_index, target_step, status, error_message, started_at, completed_at, output_text, updated_at")
+          .eq("job_id", (jobData as GenerationJobRow).id)
+          .order("step", { ascending: true })
+          .order("slot_index", { ascending: true });
+
+        if (artifactError) {
+          toast.error(artifactError.message);
+          setIsLoading(false);
+          return;
+        }
+
+        const artifacts = (artifactData as GenerationArtifactRow[] | null) ?? [];
+        const latestCode =
+          artifacts.find((artifact) => artifact.step === "prompt_11" && artifact.output_text)?.output_text ??
+          artifacts.find((artifact) => artifact.step === "prompt_9" && artifact.output_text)?.output_text ??
+          previewRow.generated_landing_page_code;
+
+        setGenerationSnapshot({
+          jobId: (jobData as GenerationJobRow).id,
+          previewId: previewRow.id,
+          status: (jobData as GenerationJobRow).status,
+          currentStage: (jobData as GenerationJobRow).current_stage,
+          stages: deriveGenerationStages(artifacts),
+          latestCode,
+          failureMessage: (jobData as GenerationJobRow).failure_message,
+        });
+      } else {
+        setGenerationSnapshot(null);
+      }
+
       setIsLoading(false);
     }
 
@@ -509,7 +720,7 @@ export default function ManagePitchPage() {
                   >
                     {!isLoading && canvasMode === "preview" ? (
                       <iframe
-                        src={preview ? `/${preview.slug}?embed=1` : "about:blank"}
+                        src={preview ? `/${preview.slug}?embed=1&v=${previewRefreshToken}` : "about:blank"}
                         title={preview?.client_name ?? "preview"}
                         className={cn(
                           "block h-full min-h-[560px] w-full border-0 bg-white",
@@ -524,30 +735,15 @@ export default function ManagePitchPage() {
                             <div className="mb-5 rounded-[24px] border border-blue-200 bg-blue-50/70 p-4">
                               <div className="flex items-center justify-between gap-3">
                                 <div>
-                                  <p className="text-xs uppercase tracking-[0.24em] text-blue-700">live generation</p>
+                                  <p className="text-xs uppercase tracking-[0.24em] text-blue-700">staged generation</p>
                                   <p className="mt-2 text-sm text-[#0A0F1A]">
-                                    openai is writing the landing page code in realtime.
+                                    openai is building this page in steps, and the preview refreshes whenever assembly lands.
                                   </p>
                                 </div>
                                 <Chip color="primary" variant="flat">
-                                  {activeStreamStage.replace(/_/g, " ")}
+                                  {generationStatusLabel}
                                 </Chip>
                               </div>
-                              <Progress
-                                isIndeterminate
-                                color="primary"
-                                className="mt-4"
-                                aria-label="generating landing page code"
-                              />
-                              {streamStatusMessages.length ? (
-                                <div className="mt-4 flex flex-wrap gap-2">
-                                  {streamStatusMessages.map((message) => (
-                                    <Chip key={message} variant="flat" className="bg-white/80 text-[#183153]">
-                                      {message}
-                                    </Chip>
-                                  ))}
-                                </div>
-                              ) : null}
                             </div>
                           ) : isApplyingDesignPrompt ? (
                             <div className="mb-5 rounded-[24px] border border-blue-200 bg-blue-50/70 p-4">
@@ -562,12 +758,9 @@ export default function ManagePitchPage() {
                                   prompt running
                                 </Chip>
                               </div>
-                              <Progress
-                                isIndeterminate
-                                color="primary"
-                                className="mt-4"
-                                aria-label="applying design prompt"
-                              />
+                              <div className="mt-4">
+                                <Spinner color="primary" label="applying prompt" labelColor="primary" />
+                              </div>
                             </div>
                           ) : null}
 
@@ -577,13 +770,76 @@ export default function ManagePitchPage() {
                               generated landing page code
                             </p>
                           </div>
-                          <PitchLargeTextAreaField
-                            value={codeDraft}
-                            onValueChange={setCodeDraft}
-                            placeholder={preview?.generated_landing_page_code ? "generated landing page code" : "processed content json"}
-                            className="min-h-0 flex-1"
-                            minRows={30}
-                          />
+
+                          <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+                            <div className="rounded-[28px] border border-white/70 bg-white/78 p-4 shadow-[0_12px_30px_rgba(77,166,255,0.08)]">
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs uppercase tracking-[0.24em] text-[#2B5F95]">generation path</p>
+                                  <p className="mt-2 text-sm text-[#0A0F1A]/70">
+                                    every stage stays visible, even after the page is done.
+                                  </p>
+                                </div>
+                                {isGeneratingLandingPage ? <Spinner size="sm" color="primary" /> : <Sparkles className="h-4 w-4 text-[#2B5F95]" />}
+                              </div>
+
+                              <div className="mt-5 space-y-3">
+                                {stageRail.map((stage) => {
+                                  const isRunning = stage.status === "running";
+                                  const isComplete = stage.status === "completed";
+                                  const isFailed = stage.status === "failed";
+                                  const isSkipped = stage.status === "skipped";
+
+                                  return (
+                                    <div
+                                      key={stage.stepKey}
+                                      className={cn(
+                                        "rounded-[22px] border px-3 py-3 transition",
+                                        isComplete && "border-emerald-200 bg-emerald-50/80",
+                                        isRunning && "border-blue-200 bg-blue-50/85",
+                                        isFailed && "border-rose-200 bg-rose-50/85",
+                                        isSkipped && "border-slate-200 bg-slate-50/70",
+                                        !isComplete && !isRunning && !isFailed && !isSkipped && "border-white/70 bg-white/70",
+                                      )}
+                                    >
+                                      <div className="flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                          <div
+                                            className={cn(
+                                              "flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold uppercase",
+                                              isComplete && "bg-emerald-500 text-white",
+                                              isRunning && "bg-blue-500 text-white",
+                                              isFailed && "bg-rose-500 text-white",
+                                              isSkipped && "bg-slate-300 text-slate-700",
+                                              !isComplete && !isRunning && !isFailed && !isSkipped && "bg-[#E8F3FF] text-[#2B5F95]",
+                                            )}
+                                          >
+                                            {stage.stepNumber}
+                                          </div>
+                                          <div>
+                                            <p className="text-sm font-semibold capitalize text-[#0A0F1A]">{stage.label}</p>
+                                            <p className="text-xs capitalize text-[#0A0F1A]/55">{stage.status}</p>
+                                          </div>
+                                        </div>
+                                        {isRunning ? <Spinner size="sm" color="primary" /> : null}
+                                      </div>
+                                      {stage.errorMessage ? (
+                                        <p className="mt-2 text-xs leading-5 text-rose-700">{stage.errorMessage}</p>
+                                      ) : null}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <PitchLargeTextAreaField
+                              value={codeDraft}
+                              onValueChange={setCodeDraft}
+                              placeholder={preview?.generated_landing_page_code ? "generated landing page code" : "processed content json"}
+                              className="min-h-0 flex-1"
+                              minRows={30}
+                            />
+                          </div>
                           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-white/70 p-4">
                             <div className="text-sm text-foreground-700">
                               {preview
