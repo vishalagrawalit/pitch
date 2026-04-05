@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Card, CardBody } from "@heroui/react";
 import { AnimatePresence, motion } from "framer-motion";
 
+import { PitchProgressBar } from "@/components/ui/pitch-progress-bar";
+
 type LoaderQuote = {
   quote: string;
   author: string;
@@ -34,6 +36,7 @@ export function PitchGenericLoader({
 }) {
   const [showQuote, setShowQuote] = useState(false);
   const [selectedQuote, setSelectedQuote] = useState<LoaderQuote | null>(null);
+  const [progressValue, setProgressValue] = useState(12);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -43,6 +46,22 @@ export function PitchGenericLoader({
 
     return () => window.clearTimeout(timer);
   }, [quoteDelayMs]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setProgressValue((current) => {
+        if (current >= 92) {
+          return current;
+        }
+
+        const remaining = 100 - current;
+        const nextStep = Math.max(1.5, remaining * 0.08);
+        return Math.min(92, current + nextStep);
+      });
+    }, 900);
+
+    return () => window.clearInterval(interval);
+  }, []);
 
   return (
     <Card
@@ -119,6 +138,15 @@ export function PitchGenericLoader({
             >
               {label}
             </motion.p>
+          </div>
+
+          <div className="w-full max-w-md space-y-3">
+            <PitchProgressBar
+              ariaLabel={`${label} progress`}
+              value={progressValue}
+              className="h-2.5 bg-[#DCEBFF]/80"
+            />
+            <p className="text-sm text-[rgba(10,15,26,0.56)]">this can take up to 2 minutes.</p>
           </div>
 
           <AnimatePresence mode="wait">

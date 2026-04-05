@@ -12,8 +12,8 @@ import {
   useTransform,
 } from "framer-motion";
 
+import { useAuthSession } from "@/components/auth-session-provider";
 import { PitchButton } from "@/components/ui/button";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const steps = [
   {
@@ -371,6 +371,7 @@ function getCompanyFromWebsite(value: string) {
 
 function Hero() {
   const router = useRouter();
+  const auth = useAuthSession();
   const [website, setWebsite] = useState("");
   const [isPending, startTransition] = useTransition();
   const websiteInputRef = useRef<HTMLInputElement | null>(null);
@@ -392,18 +393,7 @@ function Hero() {
     const nextHref = `/dashboard/new?website=${encodeURIComponent(normalizedWebsite)}&company=${encodeURIComponent(company)}&autostart=website`;
 
     startTransition(async () => {
-      const client = createSupabaseBrowserClient();
-
-      if (!client) {
-        router.push(nextHref);
-        return;
-      }
-
-      const {
-        data: { user },
-      } = await client.auth.getUser();
-
-      if (user) {
+      if (auth.isAuthenticated) {
         router.push(nextHref);
         return;
       }
@@ -424,9 +414,12 @@ function Hero() {
         className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-[1440px] flex-col"
       >
         <header className="flex items-center justify-between py-5">
-          <div className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)]">
+          <Link
+            href="/pitch"
+            className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)] transition-colors hover:text-[rgba(10,15,26,0.95)]"
+          >
             Pitch
-          </div>
+          </Link>
           <nav className="hidden items-center gap-4 text-[0.72rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.6)] md:flex">
             <a
               href="#flow"

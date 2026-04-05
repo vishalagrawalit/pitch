@@ -206,7 +206,19 @@ function applyPreviewImageFallbacks(root: HTMLElement) {
   for (const imageElement of imageElements) {
     imageElement.removeAttribute("srcset");
     imageElement.removeAttribute("sizes");
-    imageElement.src = PITCH_DEFAULT_PREVIEW_IMAGE;
+    if (!imageElement.getAttribute("src")) {
+      imageElement.src = PITCH_DEFAULT_PREVIEW_IMAGE;
+    }
+
+    imageElement.addEventListener(
+      "error",
+      () => {
+        if (imageElement.src !== PITCH_DEFAULT_PREVIEW_IMAGE) {
+          imageElement.src = PITCH_DEFAULT_PREVIEW_IMAGE;
+        }
+      },
+      { once: true },
+    );
   }
 
   const sourceElements = Array.from(root.querySelectorAll("picture source"));
@@ -216,6 +228,10 @@ function applyPreviewImageFallbacks(root: HTMLElement) {
 }
 
 function applyPreviewRuntimeFixes(root: HTMLElement) {
+  root.style.width = "100%";
+  root.style.maxWidth = "100%";
+  root.style.overflowX = "hidden";
+
   applyPreviewImageFallbacks(root);
   applyArbitraryClassFallbacks(root);
 }
@@ -258,6 +274,65 @@ function RuntimeCardContent({
       {children}
     </div>
   );
+}
+
+function RuntimeCardHeader({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn("flex flex-col gap-2", className)} {...props}>
+      {children}
+    </div>
+  );
+}
+
+function RuntimeCardFooter({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn("flex items-center gap-3", className)} {...props}>
+      {children}
+    </div>
+  );
+}
+
+function RuntimeLabel({
+  className,
+  children,
+  ...props
+}: React.LabelHTMLAttributes<HTMLLabelElement>) {
+  return (
+    <label className={cn("text-sm font-medium", className)} {...props}>
+      {children}
+    </label>
+  );
+}
+
+function RuntimeSeparator({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLHRElement>) {
+  return <hr className={cn("border-0 border-t border-black/10", className)} {...props} />;
+}
+
+function RuntimeFallbackBlock({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={className} {...props}>
+      {children}
+    </div>
+  );
+}
+
+function RuntimeFallbackIcon(props: React.SVGProps<SVGSVGElement>) {
+  return <span aria-hidden className={props.className} />;
 }
 
 function RuntimeButton({
@@ -372,53 +447,106 @@ class RuntimeLenis {
   }
 }
 
+function withFallbackExports<T extends object>(
+  moduleValue: T,
+  fallback: unknown,
+) {
+  return new Proxy(moduleValue, {
+    get(target, prop, receiver) {
+      if (Reflect.has(target, prop)) {
+        return Reflect.get(target, prop, receiver);
+      }
+
+      if (prop === "__esModule") {
+        return true;
+      }
+
+      if (prop === "default") {
+        return Reflect.get(target, "default", receiver) ?? fallback;
+      }
+
+      return fallback;
+    },
+  });
+}
+
 function createRuntimeRequire(scope: ReturnType<typeof buildRuntimeScope>) {
   const runtimeModules: Record<string, unknown> = {
-    react: {
+    react: withFallbackExports({
       ...React,
       default: React,
-    },
-    "framer-motion": {
+    }, RuntimeFallbackBlock),
+    "framer-motion": withFallbackExports({
       ...FramerMotion,
       default: FramerMotion,
-    },
-    "@studio-freight/lenis": {
+    }, RuntimeFallbackBlock),
+    "@studio-freight/lenis": withFallbackExports({
       __esModule: true,
       default: RuntimeLenis,
       Lenis: RuntimeLenis,
-    },
-    "lucide-react": LucideIcons,
-    "@/components/ui/card": {
+    }, RuntimeLenis),
+    "lucide-react": withFallbackExports(LucideIcons, RuntimeFallbackIcon),
+    "@heroui/react": withFallbackExports({
+      Accordion: RuntimeAccordion,
+      AccordionItem: RuntimeAccordionItem,
+      Button: RuntimeButton,
+      Card: RuntimeCard,
+      CardBody: RuntimeCardContent,
+      CardContent: RuntimeCardContent,
+      CardHeader: RuntimeCardHeader,
+      CardFooter: RuntimeCardFooter,
+      Chip: RuntimeBadge,
+      Divider: RuntimeSeparator,
+      Input: RuntimeInput,
+      Textarea: RuntimeTextarea,
+      Link: RuntimeFallbackBlock,
+      Image: RuntimeFallbackBlock,
+      Snippet: RuntimeFallbackBlock,
+      Code: RuntimeFallbackBlock,
+      default: RuntimeFallbackBlock,
+    }, RuntimeFallbackBlock),
+    "@/components/ui/card": withFallbackExports({
       Card: RuntimeCard,
       CardContent: RuntimeCardContent,
+      CardHeader: RuntimeCardHeader,
+      CardFooter: RuntimeCardFooter,
       CardBody: RuntimeCardContent,
       default: RuntimeCard,
-    },
-    "@/components/ui/button": {
+    }, RuntimeFallbackBlock),
+    "@/components/ui/button": withFallbackExports({
       Button: RuntimeButton,
       default: RuntimeButton,
-    },
-    "@/components/ui/input": {
+    }, RuntimeButton),
+    "@/components/ui/input": withFallbackExports({
       Input: RuntimeInput,
       default: RuntimeInput,
-    },
-    "@/components/ui/textarea": {
+    }, RuntimeInput),
+    "@/components/ui/textarea": withFallbackExports({
       Textarea: RuntimeTextarea,
       default: RuntimeTextarea,
-    },
-    "@/components/ui/accordion": {
+    }, RuntimeTextarea),
+    "@/components/ui/accordion": withFallbackExports({
       Accordion: RuntimeAccordion,
       AccordionItem: RuntimeAccordionItem,
       AccordionTrigger: RuntimeAccordionTrigger,
       AccordionContent: RuntimeAccordionContent,
-    },
-    "@/components/ui/badge": {
+      default: RuntimeAccordion,
+    }, RuntimeFallbackBlock),
+    "@/components/ui/badge": withFallbackExports({
       Badge: RuntimeBadge,
       default: RuntimeBadge,
-    },
-    "@/lib/utils": {
+    }, RuntimeBadge),
+    "@/components/ui/label": withFallbackExports({
+      Label: RuntimeLabel,
+      default: RuntimeLabel,
+    }, RuntimeLabel),
+    "@/components/ui/separator": withFallbackExports({
+      Separator: RuntimeSeparator,
+      default: RuntimeSeparator,
+    }, RuntimeSeparator),
+    "@/lib/utils": withFallbackExports({
       cn,
-    },
+    }, cn),
     "@runtime/scope": scope,
   };
 
@@ -447,7 +575,10 @@ function transpileGeneratedCode(code: string) {
 function buildRuntimeScope(onFeedbackPress: () => void) {
   return {
     Card: RuntimeCard,
+    CardHeader: RuntimeCardHeader,
     CardBody: RuntimeCardContent,
+    CardContent: RuntimeCardContent,
+    CardFooter: RuntimeCardFooter,
     Chip,
     Divider,
     Button: RuntimeButton,
@@ -471,6 +602,8 @@ function buildRuntimeScope(onFeedbackPress: () => void) {
     AccordionTrigger: RuntimeAccordionTrigger,
     AccordionContent: RuntimeAccordionContent,
     Badge: RuntimeBadge,
+    Label: RuntimeLabel,
+    Separator: RuntimeSeparator,
   };
 }
 
@@ -985,9 +1118,9 @@ return exportedComponent;`,
         scope: typeof scope;
       }) => React.ReactNode;
 
-      const module = { exports: {} as Record<string, unknown> };
+      const runtimeModule = { exports: {} as Record<string, unknown> };
       return {
-        Component: factory(runtimeRequire, module, module.exports, React, scope),
+        Component: factory(runtimeRequire, runtimeModule, runtimeModule.exports, React, scope),
         error: null as string | null,
       };
     } catch (error) {
@@ -1036,7 +1169,7 @@ return exportedComponent;`,
 
   const GeneratedComponent = compiled.Component;
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} className="w-full max-w-full overflow-x-hidden">
       <GeneratedComponent preview={preview} profile={profile} scope={scope} />
     </div>
   );
@@ -1095,7 +1228,7 @@ export function PublicPreviewRenderer({
         : "md:grid-cols-[1.05fr_0.95fr]";
 
   return (
-    <div className={wrapperClassName} style={shellStyle}>
+    <div className={cn("w-full max-w-full overflow-x-hidden", wrapperClassName)} style={shellStyle}>
       <section
         className={cn(
           "pitch_noise-overlay overflow-hidden px-8 py-10 md:px-10 md:py-14",

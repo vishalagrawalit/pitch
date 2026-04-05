@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import {
   Chip,
@@ -145,7 +145,7 @@ function PublicPreviewShell({
       >
         <div className="mb-8">
           <Link
-            href="/"
+            href="/pitch"
             onClick={() => setIsSidebarOpen(false)}
             className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)] transition-colors hover:text-[rgba(10,15,26,0.95)]"
           >
@@ -170,6 +170,7 @@ export default function PublicPreviewPage() {
   const searchParams = useSearchParams();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
+  const lastLoadedSlugRef = useRef<string | null>(null);
   const [preview, setPreview] = useState<PreviewRow | null>(null);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [feedback, setFeedback] = useState<FeedbackRow[]>([]);
@@ -182,6 +183,37 @@ export default function PublicPreviewPage() {
   const isDesktopViewport = viewport === "desktop";
 
   useEffect(() => {
+    if (!isEmbed || typeof document === "undefined") {
+      return;
+    }
+
+    const html = document.documentElement;
+    const body = document.body;
+    const previousHtmlOverflowX = html.style.overflowX;
+    const previousHtmlScrollbarGutter = html.style.scrollbarGutter;
+    const previousHtmlWidth = html.style.width;
+    const previousBodyOverflowX = body.style.overflowX;
+    const previousBodyWidth = body.style.width;
+    const previousBodyMaxWidth = body.style.maxWidth;
+
+    html.style.overflowX = "hidden";
+    html.style.scrollbarGutter = "stable";
+    html.style.width = "100%";
+    body.style.overflowX = "hidden";
+    body.style.width = "100%";
+    body.style.maxWidth = "100%";
+
+    return () => {
+      html.style.overflowX = previousHtmlOverflowX;
+      html.style.scrollbarGutter = previousHtmlScrollbarGutter;
+      html.style.width = previousHtmlWidth;
+      body.style.overflowX = previousBodyOverflowX;
+      body.style.width = previousBodyWidth;
+      body.style.maxWidth = previousBodyMaxWidth;
+    };
+  }, [isEmbed]);
+
+  useEffect(() => {
     const client = supabase!;
     if (!client) return;
 
@@ -189,6 +221,12 @@ export default function PublicPreviewPage() {
       setIsLoading(true);
       const activeClient = client;
       const slug = `${params.userPrefix}/${params.clientSlug}`;
+      if (lastLoadedSlugRef.current === slug) {
+        setIsLoading(false);
+        return;
+      }
+
+      lastLoadedSlugRef.current = slug;
       const { data, error } = await activeClient
         .from("client_previews")
         .select(
@@ -211,14 +249,20 @@ export default function PublicPreviewPage() {
 
       setPreview(previewRow);
 
+      const visitSessionKey = `pitch:tracked-visit:${previewRow.id}`;
+      const shouldTrackVisit =
+        typeof window !== "undefined" && window.sessionStorage.getItem(visitSessionKey) !== "1";
+
       const [{ error: trackError }, { data: profileData }, { data: feedbackData, error: feedbackLoadError }] = await Promise.all([
-        activeClient.functions.invoke("track-visit", {
-          body: {
-            preview_id: previewRow.id,
-            referrer: document.referrer || null,
-            session_duration: 0,
-          },
-        }),
+        shouldTrackVisit
+          ? activeClient.functions.invoke("track-visit", {
+              body: {
+                preview_id: previewRow.id,
+                referrer: document.referrer || null,
+                session_duration: 0,
+              },
+            })
+          : Promise.resolve({ error: null, data: null }),
         activeClient
           .from("profiles")
           .select("full_name, business_name, tagline, public_email, website_url, instagram_url, show_branding")
@@ -231,8 +275,8 @@ export default function PublicPreviewPage() {
           .order("created_at", { ascending: true }),
       ]);
 
-      if (trackError) {
-        toast.error(trackError.message);
+      if (!trackError && shouldTrackVisit && typeof window !== "undefined") {
+        window.sessionStorage.setItem(visitSessionKey, "1");
       }
       if (feedbackLoadError) {
         toast.error(feedbackLoadError.message);
@@ -286,9 +330,9 @@ export default function PublicPreviewPage() {
   return (
     <>
       {isEmbed ? (
-        <div className="min-h-screen overflow-hidden bg-transparent">
+        <div className="min-h-screen w-full max-w-full overflow-x-hidden overflow-y-hidden bg-transparent">
           {preview ? (
-            <div className="min-h-screen overflow-hidden rounded-[34px]">
+            <div className="min-h-screen w-full max-w-full overflow-x-hidden rounded-[34px]">
               <PublicPreviewRenderer
                 preview={preview}
                 profile={profile}

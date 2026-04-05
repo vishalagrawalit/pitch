@@ -11,6 +11,7 @@ import {
   type SavedLead,
   type SerpAPILead,
 } from "@/lib/leads";
+import { getBrowserSessionUser } from "@/lib/auth/client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function useLeads() {
@@ -35,10 +36,10 @@ export function useLeads() {
     queryKey: ["auth-user"],
     queryFn: async () => {
       if (!supabase) return null;
-      const { data } = await supabase.auth.getUser();
-      return data.user;
+      return getBrowserSessionUser(supabase);
     },
     enabled: !!supabase,
+    staleTime: 5 * 60_000,
   });
 
   const userId = userQuery.data?.id ?? null;
@@ -72,6 +73,7 @@ export function useLeads() {
       };
     },
     enabled: Boolean(supabase && userId),
+    staleTime: 60_000,
   });
 
   const filterOptionsQuery = useQuery({
@@ -93,6 +95,7 @@ export function useLeads() {
       return { cities, categories };
     },
     enabled: Boolean(supabase && userId),
+    staleTime: 5 * 60_000,
   });
 
   async function checkExistingLeads(urls: string[]) {
@@ -129,6 +132,7 @@ export function useLeads() {
           user_id: userId,
           business_name: lead.business_name,
           website_url: lead.website_url,
+          google_maps_url: lead.google_maps_url,
           email: lead.email,
           phone: lead.phone,
           address: lead.address,
@@ -181,6 +185,7 @@ export function useLeads() {
             user_id: userId,
             business_name: lead.business_name,
             website_url: lead.website_url,
+            google_maps_url: lead.google_maps_url,
             email: lead.email,
             phone: lead.phone,
             address: lead.address,

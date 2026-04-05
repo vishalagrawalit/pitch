@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   Avatar,
   Chip,
@@ -17,8 +17,11 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import { useAuthSession } from "@/components/auth-session-provider";
+import { useCredits } from "@/components/credits-provider";
 import { PitchButton } from "@/components/ui/button";
 import { PitchGenericLoader } from "@/components/generic-loader";
+import { formatCredits } from "@/lib/credits";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -102,36 +105,11 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const [ready, setReady] = useState(!supabase);
+  const auth = useAuthSession();
+  const { availableCredits, openPaywall } = useCredits();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [email, setEmail] = useState<string>("");
-
-  useEffect(() => {
-    const client = supabase!;
-    if (!client) return;
-
-    let mounted = true;
-
-    async function loadSession() {
-      const { data } = await client.auth.getUser();
-
-      if (!data.user) {
-        router.replace("/auth");
-        return;
-      }
-
-      if (mounted) {
-        setEmail(data.user.email ?? "");
-        setReady(true);
-      }
-    }
-
-    void loadSession();
-
-    return () => {
-      mounted = false;
-    };
-  }, [router, supabase]);
+  const email = auth.email ?? "";
+  const ready = auth.isAuthenticated || !supabase;
 
   async function signOut() {
     const client = supabase!;
@@ -174,7 +152,7 @@ export function DashboardShell({
       >
         <div className="mb-8">
           <Link
-            href="/"
+            href="/pitch"
             className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)] transition-colors hover:text-[rgba(10,15,26,0.95)]"
           >
             Pitch
@@ -196,6 +174,7 @@ export function DashboardShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   className={cn(
                     "flex items-center gap-3 rounded-2xl px-4 py-3 transition",
                     active
@@ -238,7 +217,7 @@ export function DashboardShell({
       </aside>
 
       <div className="relative z-10 flex min-h-screen flex-1 flex-col md:pl-[300px]">
-        <header className="sticky top-0 z-30 flex justify-end px-4 pb-3 pt-4 md:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 px-4 pb-3 pt-4 md:px-6">
           <PitchButton
             isIconOnly
             variant="light"
@@ -247,6 +226,15 @@ export function DashboardShell({
           >
             <Menu className="h-5 w-5" />
           </PitchButton>
+          <div className="ml-auto flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openPaywall()}
+              className="rounded-full border border-white/60 bg-[rgba(255,255,255,0.64)] px-4 py-2 text-sm font-semibold tracking-[-0.02em] text-[#0A0F1A] shadow-[0_10px_24px_rgba(148,163,184,0.08)] backdrop-blur-2xl transition hover:bg-white/86"
+            >
+              {formatCredits(availableCredits)} credits
+            </button>
+          </div>
         </header>
         <main className="flex-1 px-4 pb-10 md:px-6">
           <div className="mx-auto w-full max-w-[1200px]">{children}</div>

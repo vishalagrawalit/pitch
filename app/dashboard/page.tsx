@@ -98,37 +98,6 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <SetupWarning title="Connect Supabase to load your live dashboard numbers." />
 
-      <section
-        className="rounded-[2rem] border border-white/60 bg-[rgba(255,255,255,0.42)] p-6 backdrop-blur-2xl"
-        style={{
-          boxShadow:
-            "0 20px 70px rgba(77,166,255,0.08), inset 0 1px 0 rgba(255,255,255,0.72)",
-        }}
-      >
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <p className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.45)]">
-              overview
-            </p>
-            <h2 className="mt-4 text-4xl font-[260] leading-[0.95] tracking-[-0.06em] text-[#0A0F1A] sm:text-5xl">
-              your proposal workspace, in the same calm system.
-            </h2>
-            <p className="mt-4 max-w-xl text-base leading-7 text-[rgba(10,15,26,0.62)]">
-              keep an eye on live pitches, view momentum, and jump back into the previews that
-              need attention.
-            </p>
-          </div>
-          <PitchButton
-            as={Link}
-            href="/dashboard/new"
-            radius="full"
-            className="h-12 bg-[#4DA6FF] px-6 text-[#0A0F1A]"
-          >
-            new pitch
-          </PitchButton>
-        </div>
-      </section>
-
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Total Pitches" value={stats.totalPitches} helper="all previews in your workspace" />
         <MetricCard label="Total Views" value={stats.totalViews} helper="all tracked public visits" />

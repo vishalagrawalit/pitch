@@ -1,14 +1,14 @@
 "use client";
 
-import { Checkbox, Chip, Link as HeroLink } from "@heroui/react";
+import { Checkbox, Chip, Link as HeroLink, Tooltip } from "@heroui/react";
 import {
   Bookmark,
   Check,
-  ExternalLink,
   Globe,
   Loader2,
   Mail,
   MapPin,
+  Map,
   Phone,
   Plus,
   Star,
@@ -16,7 +16,7 @@ import {
 
 import { PitchButton } from "@/components/ui/button";
 import { PitchTextAreaField } from "@/components/ui/fields";
-import { ShowcaseCard, ShowcaseCardBody, ShowcaseCardMedia } from "@/components/ui/showcase-card";
+import { ShowcaseCard, ShowcaseCardBody } from "@/components/ui/showcase-card";
 import type { SerpAPILead } from "@/lib/leads";
 
 interface LeadCardProps {
@@ -57,8 +57,7 @@ export function LeadCard({
 
   return (
     <ShowcaseCard className="h-full">
-      <ShowcaseCardMedia />
-      <ShowcaseCardBody className="h-full">
+      <ShowcaseCardBody className="h-full gap-3 p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {isSelectable ? (
@@ -70,7 +69,7 @@ export function LeadCard({
             ) : null}
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-lg font-semibold">
+                <h3 className="text-base font-semibold leading-tight">
                   {lead.business_name}
                 </h3>
                 {isSaved ? (
@@ -79,22 +78,21 @@ export function LeadCard({
                   </Chip>
                 ) : null}
               </div>
-              {lead.category ? (
-                <Chip size="sm" variant="bordered" className="mt-2">
-                  {lead.category}
-                </Chip>
-              ) : null}
             </div>
           </div>
 
           {lead.rating ? (
-            <Chip size="sm" variant="flat" startContent={<Star className="h-3.5 w-3.5" />}>
+            <Chip
+              size="sm"
+              variant="flat"
+              startContent={<Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />}
+            >
               {lead.rating.toFixed(1)}
             </Chip>
           ) : null}
         </div>
 
-        <div className="space-y-2 text-sm text-foreground-600">
+        <div className="space-y-1.5 text-sm text-foreground-600">
           {lead.website_url ? (
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-foreground-400" />
@@ -128,10 +126,10 @@ export function LeadCard({
         </div>
 
         {!hasWebsite ? (
-          <div className="space-y-3 rounded-[22px] border border-white/60 bg-white/55 p-4">
+          <div className="space-y-3 rounded-[20px] border border-white/60 bg-white/55 p-3.5">
             <div>
               <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">google maps snapshot</p>
-              <p className="mt-2 text-sm text-foreground-700">
+              <p className="mt-1.5 text-sm text-foreground-700">
                 {mapsContext.bio ||
                   "we’ll use the business category, address, phone, reviews, and maps details as the base context."}
               </p>
@@ -148,27 +146,45 @@ export function LeadCard({
             <PitchTextAreaField
               label="extra details for ai"
               placeholder="add anything useful here: services, vibe, pricing hints, what they’re known for, anything you noticed on maps or instagram..."
-              minRows={4}
+              minRows={3}
               value={notes}
               onValueChange={onNotesChange}
             />
           </div>
         ) : null}
 
-        <div className="mt-auto flex flex-wrap gap-2">
-          {!isSaved && onSave ? (
-            <PitchButton
-              color="primary"
-              variant="flat"
-              size="sm"
-              radius="full"
-              onPress={onSave}
-              isDisabled={isSaving}
-              startContent={isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bookmark className="h-4 w-4" />}
+        <div className="mt-auto flex items-center gap-2">
+          {onSave ? (
+            <Tooltip
+              content={isSaved ? "saved" : "save lead"}
+              delay={100}
+              classNames={{
+                content:
+                  "rounded-full border border-[rgba(10,15,26,0.08)] bg-white px-3 py-1.5 text-[0.76rem] text-[rgba(10,15,26,0.72)] shadow-[0_10px_24px_rgba(148,163,184,0.12)]",
+              }}
             >
-              save
-            </PitchButton>
-          ) : null}
+              <PitchButton
+                isIconOnly
+                color={isSaved ? "success" : "primary"}
+                variant="flat"
+                size="sm"
+                radius="full"
+                onPress={onSave}
+                isDisabled={isSaving || isSaved}
+                className="shrink-0 text-white"
+              >
+                {isSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isSaved ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Bookmark className="h-4 w-4" />
+                )}
+              </PitchButton>
+            </Tooltip>
+          ) : (
+            <div />
+          )}
 
           {onCreatePitch ? (
             <PitchButton
@@ -178,6 +194,7 @@ export function LeadCard({
               radius="full"
               onPress={onCreatePitch}
               isDisabled={isCreatingPitch}
+              className="flex-1"
               startContent={isCreatingPitch ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             >
               {hasWebsite ? "create pitch" : "create from maps"}
@@ -185,18 +202,28 @@ export function LeadCard({
           ) : null}
 
           {lead.google_maps_url ? (
-            <PitchButton
-              as="a"
-              href={lead.google_maps_url}
-              target="_blank"
-              rel="noreferrer"
-              size="sm"
-              radius="full"
-              variant="light"
-              startContent={<ExternalLink className="h-4 w-4" />}
+            <Tooltip
+              content="open maps"
+              delay={100}
+              classNames={{
+                content:
+                  "rounded-full border border-[rgba(10,15,26,0.08)] bg-white px-3 py-1.5 text-[0.76rem] text-[rgba(10,15,26,0.72)] shadow-[0_10px_24px_rgba(148,163,184,0.12)]",
+              }}
             >
-              maps
-            </PitchButton>
+              <PitchButton
+                as="a"
+                href={lead.google_maps_url}
+                target="_blank"
+                rel="noreferrer"
+                isIconOnly
+                size="sm"
+                radius="full"
+                variant="light"
+                className="shrink-0"
+              >
+                <Map className="h-4 w-4" />
+              </PitchButton>
+            </Tooltip>
           ) : null}
         </div>
       </ShowcaseCardBody>

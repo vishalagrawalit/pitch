@@ -30,6 +30,7 @@ export type SavedLead = {
   user_id: string;
   business_name: string;
   website_url: string | null;
+  google_maps_url?: string | null;
   email: string | null;
   phone: string | null;
   address: string | null;

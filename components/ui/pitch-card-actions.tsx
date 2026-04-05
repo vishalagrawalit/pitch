@@ -33,19 +33,19 @@ export function PitchCardPrimaryActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-1 flex-wrap items-center gap-2">
       {canCreatePitch && createPitchHref ? (
-        <PitchButton as={Link} href={createPitchHref} size="sm" className="min-w-[5.75rem]">
+        <PitchButton as={Link} href={createPitchHref} size="sm" className="min-w-[5.75rem] flex-1">
           create pitch
         </PitchButton>
       ) : null}
       {isLeadReadyForPreview && openHref ? (
-        <PitchButton as={Link} href={openHref} size="sm" className="min-w-[5.75rem]">
+        <PitchButton as={Link} href={openHref} size="sm" className="min-w-[5.75rem] flex-1">
           open
         </PitchButton>
       ) : null}
       {isLeadReadyForPreview && viewHref ? (
-        <PitchButton as={Link} href={viewHref} size="sm" variant="light" className="min-w-[5.75rem]">
+        <PitchButton as={Link} href={viewHref} size="sm" variant="light" className="min-w-[5.75rem] flex-1">
           view
         </PitchButton>
       ) : null}
@@ -68,7 +68,7 @@ export function PitchCardIconActions({
     "rounded-full border border-[rgba(10,15,26,0.08)] bg-white px-3 py-1.5 text-[0.76rem] text-[rgba(10,15,26,0.72)] shadow-[0_10px_24px_rgba(148,163,184,0.12)]";
 
   return (
-    <div className="flex flex-col items-end gap-2">
+    <div className="flex items-center gap-2">
       {websiteHref ? (
         <Tooltip
           content="visit website"

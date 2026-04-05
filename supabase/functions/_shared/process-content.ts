@@ -4,6 +4,7 @@ export type ProcessRequest = {
     html?: string;
     metadata?: Record<string, unknown>;
     links?: string[];
+    images?: string[];
     branding?: {
       colors?: string[];
       logo?: string | null;
@@ -79,7 +80,8 @@ const CURSOR_PROMPT_OPTIONS = [
 ] as const;
 
 const OPENAI_API_URL = "https://api.openai.com/v1/responses";
-const MODEL = "gpt-5.4";
+const CREATIVE_BRIEF_MODEL = "gpt-5.4";
+const CODE_MODEL = "gpt-5.4";
 const TARGET_RENDERER_FILENAME = "components/public-preview-renderer.tsx";
 
 export const PROCESS_STREAM_HEADERS = {
@@ -96,6 +98,7 @@ function normalizeScrapedContent(input: ProcessRequest["scrapedContent"]) {
       html: "",
       metadata: {},
       links: [],
+      images: [],
       branding: { colors: [] as string[], logo: null as string | null },
     };
   }
@@ -106,6 +109,7 @@ function normalizeScrapedContent(input: ProcessRequest["scrapedContent"]) {
       html: "",
       metadata: {},
       links: [],
+      images: [],
       branding: { colors: [] as string[], logo: null as string | null },
     };
   }
@@ -115,6 +119,7 @@ function normalizeScrapedContent(input: ProcessRequest["scrapedContent"]) {
     html: input.html ?? "",
     metadata: input.metadata ?? {},
     links: input.links ?? [],
+    images: input.images ?? [],
     branding: {
       colors: input.branding?.colors ?? [],
       logo: input.branding?.logo ?? null,
@@ -140,6 +145,7 @@ function formatCompanyBlock(content: ReturnType<typeof normalizeScrapedContent>)
     `Name: ${title}`,
     `Website summary: ${description}`,
     `Source links found: ${content.links.length}`,
+    `Source images found: ${content.images.length}`,
     `Brand asset available: ${content.branding.logo ? "yes" : "no"}`,
   ].join("\n");
 }
@@ -228,6 +234,9 @@ ${JSON.stringify(content.metadata, null, 2)}
 Source links:
 ${JSON.stringify(content.links.slice(0, 40), null, 2)}
 
+Source images:
+${JSON.stringify(content.images.slice(0, 12), null, 2)}
+
 Source content:
 ${trimLargeInput(content.markdown)}
 `;
@@ -271,6 +280,9 @@ Content rules:
 - stay grounded in the creative brief
 - do not invent business facts that are not supported by the brief
 - if a detail is missing, handle it elegantly in the UI instead of making it up
+- when the brief includes source image urls from the original website, use them in the layout instead of generic placeholders
+- build the composition around those real images where it improves the page
+- use standard img tags for source images and keep alt text grounded in the business context
 
 Creative brief:
 ${creativeBrief}
@@ -356,7 +368,7 @@ function extractStructuredOutput(payload: Record<string, unknown>) {
   return null;
 }
 
-async function callOpenAIForText(prompt: string) {
+async function callOpenAIForText(prompt: string, model = CREATIVE_BRIEF_MODEL) {
   const apiKey = Deno.env.get("OPENAI_API_KEY");
   if (!apiKey) {
     throw new Error("Missing OPENAI_API_KEY.");
@@ -369,10 +381,10 @@ async function callOpenAIForText(prompt: string) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
+      temperature: 0.2,
       max_output_tokens: 20000,
       truncation: "disabled",
-      temperature: 0.2,
       input: [
         {
           role: "user",
@@ -486,7 +498,7 @@ function looksCompleteEnoughForRuntime(value: string) {
 }
 
 async function callOpenAIForCode(prompt: string) {
-  const firstPass = stripCodeFences(await callOpenAIForText(prompt));
+  const firstPass = stripCodeFences(await callOpenAIForText(prompt, CODE_MODEL));
   if (looksCompleteEnoughForRuntime(firstPass)) {
     return firstPass;
   }
@@ -496,7 +508,7 @@ async function callOpenAIForCode(prompt: string) {
 Your previous response was invalid because it did not return complete runnable TSX component code.
 Try again and return only the full React + TypeScript TSX module for GeneratedLandingPage using shadcn/ui-style components, Tailwind utility classes, lucide-react, and framer-motion.
 The module must be complete, with balanced brackets and a finished default export.`;
-  const secondPass = stripCodeFences(await callOpenAIForText(retryPrompt));
+  const secondPass = stripCodeFences(await callOpenAIForText(retryPrompt, CODE_MODEL));
 
   if (!looksCompleteEnoughForRuntime(secondPass)) {
     throw new Error("OpenAI returned incomplete landing page code.");
@@ -517,11 +529,11 @@ export async function generateCreativeBrief(body: ProcessRequest) {
   }
 
   const creativeBriefRequest = buildCreativeBriefRequest(body);
-  const creativeBrief = await callOpenAIForText(creativeBriefRequest);
+  const creativeBrief = await callOpenAIForText(creativeBriefRequest, CREATIVE_BRIEF_MODEL);
 
   return {
     success: true as const,
-    model: MODEL,
+    model: CREATIVE_BRIEF_MODEL,
     creativeBriefRequest,
     creativeBrief,
     brandColors: sourceBrandColors.slice(0, 4),
@@ -539,7 +551,7 @@ export async function generateLandingPageFromBrief(body: ProcessRequest) {
 
   return {
     success: true as const,
-    model: MODEL,
+    model: CODE_MODEL,
     creativeBriefRequest: "reused the saved creative brief from the previous step",
     creativeBrief,
     code,
@@ -564,7 +576,7 @@ export async function updateLandingPageFromPrompt(body: ProcessRequest) {
 
   return {
     success: true as const,
-    model: MODEL,
+    model: CODE_MODEL,
     prompt,
     code,
     notes: [],

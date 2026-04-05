@@ -11,6 +11,7 @@ import {
 } from "@heroui/react";
 import { toast } from "sonner";
 
+import { useCredits } from "@/components/credits-provider";
 import { PitchGenericLoader } from "@/components/generic-loader";
 import { SetupWarning } from "@/components/setup-warning";
 import { dashboardOverviewQueryKey } from "@/hooks/useDashboardOverview";
@@ -31,6 +32,12 @@ import {
   type PitchFontId,
   type PitchPaletteId,
 } from "@/lib/pitch-data";
+import { getBrowserSessionUser } from "@/lib/auth/client";
+import {
+  CREATIVE_BRIEF_CREDIT_COST,
+  LANDING_PAGE_CREDIT_COST,
+  formatCredits,
+} from "@/lib/credits";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { invokeWithAuth } from "@/lib/supabase/invoke";
 import { slugify } from "@/lib/utils";
@@ -120,6 +127,37 @@ type SavedStyleSelection = {
   motionName: string;
   notes: string;
 };
+
+type BuildPackage = "hosted_rebuild" | "full_creative";
+
+const FULL_CREATIVE_BRIEF_ADDON_CREDIT_COST = 20;
+
+const buildPackageOptions: Array<{
+  id: BuildPackage;
+  label: string;
+  eyebrow: string;
+  description: string;
+  briefCost: number;
+  totalCost: number;
+}> = [
+  {
+    id: "hosted_rebuild",
+    label: "hosted rebuild",
+    eyebrow: "lower cost",
+    description: "generate the style brief, build the landing page, and host it here.",
+    briefCost: CREATIVE_BRIEF_CREDIT_COST,
+    totalCost: CREATIVE_BRIEF_CREDIT_COST + LANDING_PAGE_CREDIT_COST,
+  },
+  {
+    id: "full_creative",
+    label: "full creative package",
+    eyebrow: "higher cost",
+    description: "generate the complete creative brief first, then move into landing page generation.",
+    briefCost: CREATIVE_BRIEF_CREDIT_COST + FULL_CREATIVE_BRIEF_ADDON_CREDIT_COST,
+    totalCost:
+      CREATIVE_BRIEF_CREDIT_COST + FULL_CREATIVE_BRIEF_ADDON_CREDIT_COST + LANDING_PAGE_CREDIT_COST,
+  },
+];
 
 const cleanTextareaClasses = {
   label: "mb-2 text-sm text-[rgba(10,15,26,0.52)]",
@@ -327,6 +365,7 @@ function NewPitchContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+  const { availableCredits, canAfford, openPaywall, spendCredits, refundCredits } = useCredits();
   const autoStartHandledRef = useRef(false);
   const draftPreviewLoadedRef = useRef<string | null>(null);
   const scrapeRequestLockRef = useRef(false);
@@ -353,6 +392,8 @@ function NewPitchContent() {
   const [selectedPhilosophy, setSelectedPhilosophy] =
     useState<DesignPhilosophyId>("premium-minimal");
   const [selectedMotion, setSelectedMotion] = useState<MotionPrincipleId>("crisp-spring");
+  const [selectedBuildPackage, setSelectedBuildPackage] =
+    useState<BuildPackage>("hosted_rebuild");
   const [aiNotes, setAiNotes] = useState("");
   const [isFetchingSource, setIsFetchingSource] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -372,6 +413,11 @@ function NewPitchContent() {
     pitchStyleCombos.find(
       (combo) => combo.paletteId === selectedPalette && combo.fontId === selectedFont,
     )?.id ?? null;
+  const selectedBuildOption =
+    buildPackageOptions.find((option) => option.id === selectedBuildPackage) ??
+    buildPackageOptions[0];
+  const selectedBriefCost = selectedBuildOption.briefCost;
+  const selectedTotalCost = selectedBuildOption.totalCost;
 
   const selectedStyleSummary: SavedStyleSelection = useMemo(
     () => ({
@@ -405,9 +451,7 @@ function NewPitchContent() {
     draftPreviewLoadedRef.current = previewId;
 
     void (async () => {
-      const {
-        data: { user },
-      } = await client.auth.getUser();
+      const user = await getBrowserSessionUser(client);
 
       if (!user) return;
 
@@ -493,9 +537,7 @@ function NewPitchContent() {
           return;
         }
 
-        const {
-          data: { user },
-        } = await client.auth.getUser();
+        const user = await getBrowserSessionUser(client);
 
         if (user) {
           if (leadId) {
@@ -589,6 +631,7 @@ function NewPitchContent() {
       scrapedContent: isMapsFlow ? undefined : scrapedContent ?? undefined,
       customInput: customInput || undefined,
       brandColors: palette.colors,
+      mode: selectedBuildPackage === "full_creative" ? "full" : "brief_only",
       designPreferences: {
         paletteName: palette.name,
         fontFamilyName: font.name,
@@ -609,6 +652,7 @@ function NewPitchContent() {
     scrapedContent,
     selectedCursor.description,
     selectedCursor.name,
+    selectedBuildPackage,
     motion.name,
   ]);
 
@@ -628,14 +672,14 @@ function NewPitchContent() {
       throw new Error("add Supabase env values first.");
     }
 
-    const { data: authData } = await client.auth.getUser();
-    if (!authData.user) {
+    const user = await getBrowserSessionUser(client);
+    if (!user) {
       throw new Error("sign in first.");
     }
 
     const prefix =
-      authData.user.user_metadata?.full_name?.toLowerCase().split(" ").join("-") ||
-      authData.user.email?.split("@")[0] ||
+      user.user_metadata?.full_name?.toLowerCase().split(" ").join("-") ||
+      user.email?.split("@")[0] ||
       "creator";
     const baseSlug = `${slugify(prefix)}/${slugify(company)}`;
     const originalUrl = website || mapsSourceUrl || "https://www.google.com/maps";
@@ -654,7 +698,7 @@ function NewPitchContent() {
         .from("client_previews")
         .update(payload as never)
         .eq("id", draftPreviewId)
-        .eq("user_id", authData.user.id);
+        .eq("user_id", user.id);
 
       if (error) {
         throw new Error(error.message);
@@ -667,7 +711,7 @@ function NewPitchContent() {
             preview_id: draftPreviewId,
           } as never)
           .eq("id", leadId)
-          .eq("user_id", authData.user.id);
+          .eq("user_id", user.id);
       }
 
       syncDraftPreviewInUrl(draftPreviewId);
@@ -678,7 +722,7 @@ function NewPitchContent() {
     const { data, error } = await client
       .from("client_previews")
       .insert({
-        user_id: authData.user.id,
+        user_id: user.id,
         slug: draftSlug,
         ...payload,
       } as never)
@@ -701,7 +745,7 @@ function NewPitchContent() {
           preview_id: insertedPreview.id,
         } as never)
         .eq("id", leadId)
-        .eq("user_id", authData.user.id);
+        .eq("user_id", user.id);
     }
 
     setDraftPreviewId(insertedPreview.id);
@@ -716,6 +760,17 @@ function NewPitchContent() {
       return;
     }
 
+    if (!canAfford(selectedBriefCost)) {
+      openPaywall({
+        actionLabel:
+          selectedBuildPackage === "full_creative"
+            ? "full creative brief generation"
+            : "hosted rebuild brief generation",
+        requiredCredits: selectedBriefCost,
+      });
+      return;
+    }
+
     setStep(3);
     setIsGeneratingStyleBrief(true);
     setCreativeBrief("");
@@ -724,7 +779,16 @@ function NewPitchContent() {
     setProcessedSchema(null);
 
     void (async () => {
+      let charged = false;
       try {
+        spendCredits(
+          selectedBriefCost,
+          selectedBuildPackage === "full_creative"
+            ? "full creative brief generation"
+            : "hosted rebuild brief generation",
+          `creative-brief-${Date.now()}`,
+        );
+        charged = true;
         await persistStyleDraft();
 
         const result = await invokeProcessContent(client, "generate-style-brief", {
@@ -740,6 +804,15 @@ function NewPitchContent() {
 
         toast.success("style brief is ready.");
       } catch (error) {
+        if (charged) {
+          refundCredits(
+            selectedBriefCost,
+            selectedBuildPackage === "full_creative"
+              ? "full creative brief refund"
+              : "hosted rebuild brief refund",
+            `creative-brief-refund-${Date.now()}`,
+          );
+        }
         toast.error(error instanceof Error ? error.message : "style brief generation failed.");
       } finally {
         setIsGeneratingStyleBrief(false);
@@ -750,6 +823,14 @@ function NewPitchContent() {
   function generateLandingPage() {
     if (!creativeBrief.trim()) {
       toast.error("generate the style brief first.");
+      return;
+    }
+
+    if (!canAfford(LANDING_PAGE_CREDIT_COST)) {
+      openPaywall({
+        actionLabel: "landing page generation",
+        requiredCredits: LANDING_PAGE_CREDIT_COST,
+      });
       return;
     }
 
@@ -770,15 +851,15 @@ function NewPitchContent() {
     if (!client || !generatedLandingPageCode) return;
 
     startTransition(async () => {
-      const { data: authData } = await client.auth.getUser();
-      if (!authData.user) {
+      const user = await getBrowserSessionUser(client);
+      if (!user) {
         toast.error("sign in first.");
         return;
       }
 
       const prefix =
-        authData.user.user_metadata?.full_name?.toLowerCase().split(" ").join("-") ||
-        authData.user.email?.split("@")[0] ||
+        user.user_metadata?.full_name?.toLowerCase().split(" ").join("-") ||
+        user.email?.split("@")[0] ||
         "creator";
       const slug = `${slugify(prefix)}/${slugify(company)}`;
       const originalUrl = website || mapsSourceUrl || "https://www.google.com/maps";
@@ -787,7 +868,7 @@ function NewPitchContent() {
         .from("client_previews")
         .upsert({
           id: draftPreviewId ?? undefined,
-          user_id: authData.user.id,
+          user_id: user.id,
           slug,
           client_name: company,
           original_url: originalUrl,
@@ -818,7 +899,7 @@ function NewPitchContent() {
         await client
           .from("leads")
           .update({
-            status: "pitched",
+            status: "draft",
             preview_id: insertedPreview.id,
           } as never)
           .eq("id", leadId);
@@ -843,9 +924,18 @@ function NewPitchContent() {
                 build the landing page in clear steps
               </h1>
             </div>
-            <div className="w-full space-y-3 sm:max-w-[320px]">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-sky-700">
-                step {step} of {pitchSteps.length}
+            <div className="w-full space-y-3 sm:max-w-[360px]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-sky-700">
+                  step {step} of {pitchSteps.length}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openPaywall()}
+                  className="rounded-full border border-white/70 bg-white/72 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#2B5F95] transition hover:bg-white/90"
+                >
+                  {formatCredits(availableCredits)} credits
+                </button>
               </div>
               <Progress
                 value={(step / pitchSteps.length) * 100}
@@ -1252,6 +1342,66 @@ function NewPitchContent() {
               <Card className="w-full rounded-[24px] border border-white/70 bg-[rgba(255,255,255,0.82)]">
                 <CardBody className="gap-4 p-4">
                   <div>
+                    <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">
+                      generation path
+                    </p>
+                    <p className="mt-2 text-sm text-foreground-600">
+                      pick the credit path you want before we move into the AI-generated brief.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    {buildPackageOptions.map((option) => {
+                      const isSelected = selectedBuildPackage === option.id;
+
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => setSelectedBuildPackage(option.id)}
+                          className={`rounded-[20px] border p-4 text-left transition ${
+                            isSelected
+                              ? "border-[#4DA6FF]/60 bg-[#4DA6FF]/8 shadow-[0_18px_44px_rgba(77,166,255,0.14)]"
+                              : "border-white/80 bg-[#f7f7f5] hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(148,163,184,0.14)]"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">
+                                {option.eyebrow}
+                              </p>
+                              <p className="mt-2 text-lg font-semibold text-[#0A0F1A]">
+                                {option.label}
+                              </p>
+                            </div>
+                            <Chip
+                              size="sm"
+                              variant="flat"
+                              className={
+                                isSelected
+                                  ? "border border-[#4DA6FF]/30 bg-[#4DA6FF]/14 text-[#0A0F1A]"
+                                  : "border border-white/80 bg-white text-[rgba(10,15,26,0.7)]"
+                              }
+                            >
+                              total {formatCredits(option.totalCost)}
+                            </Chip>
+                          </div>
+                          <p className="mt-3 text-sm leading-6 text-foreground-600">
+                            {option.description}
+                          </p>
+                          <p className="mt-4 text-xs uppercase tracking-[0.22em] text-foreground-400">
+                            pay now {formatCredits(option.briefCost)} · later {formatCredits(LANDING_PAGE_CREDIT_COST)}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </CardBody>
+              </Card>
+
+              <Card className="w-full rounded-[24px] border border-white/70 bg-[rgba(255,255,255,0.82)]">
+                <CardBody className="gap-4 p-4">
+                  <div>
                     <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">selected setup</p>
                     <p className="mt-2 text-lg font-semibold text-[#0A0F1A]">
                       {palette.name} + {font.name}
@@ -1298,6 +1448,42 @@ function NewPitchContent() {
                 </CardBody>
               </Card>
 
+              <Card className="w-full rounded-[24px] border border-white/70 bg-[rgba(255,255,255,0.82)]">
+                <CardBody className="gap-3 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs uppercase tracking-[0.25em] text-foreground-400">credit costs</p>
+                      <p className="mt-2 text-lg font-semibold text-[#0A0F1A]">
+                        {formatCredits(availableCredits)} credits available
+                      </p>
+                    </div>
+                    <PitchButton variant="light" onPress={() => openPaywall()}>
+                      add credits
+                    </PitchButton>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-[18px] border border-white/80 bg-[#f7f7f5] p-3.5">
+                      <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">brief step</p>
+                      <p className="mt-2 text-base font-semibold text-[#0A0F1A]">
+                        {formatCredits(selectedBriefCost)} credits
+                      </p>
+                    </div>
+                    <div className="rounded-[18px] border border-white/80 bg-[#f7f7f5] p-3.5">
+                      <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">landing page</p>
+                      <p className="mt-2 text-base font-semibold text-[#0A0F1A]">
+                        {formatCredits(LANDING_PAGE_CREDIT_COST)} credits
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-[18px] border border-white/80 bg-[#f7f7f5] p-3.5">
+                    <p className="text-xs uppercase tracking-[0.22em] text-foreground-400">selected path total</p>
+                    <p className="mt-2 text-base font-semibold text-[#0A0F1A]">
+                      {selectedBuildOption.label} · {formatCredits(selectedTotalCost)} credits
+                    </p>
+                  </div>
+                </CardBody>
+              </Card>
+
               <div className="flex flex-wrap gap-3 pt-1">
                 <PitchButton radius="full" variant="bordered" onPress={() => setStep(1)}>
                   back
@@ -1309,7 +1495,9 @@ function NewPitchContent() {
                   isDisabled={isGeneratingStyleBrief}
                   onPress={generateStyleBrief}
                 >
-                  generate style brief
+                  {selectedBuildPackage === "full_creative"
+                    ? `generate full creative brief · ${formatCredits(selectedBriefCost)} credits`
+                    : `generate hosted rebuild brief · ${formatCredits(selectedBriefCost)} credits`}
                 </PitchButton>
               </div>
 
@@ -1327,10 +1515,12 @@ function NewPitchContent() {
               <div>
                 <p className="text-xs uppercase tracking-[0.35em] text-foreground-500">step 3</p>
                 <h2 className="mt-2 text-2xl font-semibold">
-                  style brief
+                  {selectedBuildPackage === "full_creative" ? "full creative brief" : "hosted rebuild brief"}
                 </h2>
                 <p className="mt-2 max-w-3xl text-sm text-foreground-600">
-                  we’ll generate the creative direction first, then use that saved brief to build the landing page.
+                  {selectedBuildPackage === "full_creative"
+                    ? "we’re building the deeper creative brief first, then using that saved direction to generate the landing page."
+                    : "we’re generating the lighter hosted rebuild brief first, then using it to generate the landing page here."}
                 </p>
               </div>
 
@@ -1399,7 +1589,7 @@ function NewPitchContent() {
                     </p>
                     <p className="text-sm leading-6 text-foreground-600">
                       {creativeBrief
-                        ? "your selected style is saved, so you can move straight into landing page generation."
+                        ? `your ${selectedBuildOption.label} is ready, so you can move straight into landing page generation.`
                         : "once the brief is ready, we’ll unlock the next step here."}
                     </p>
                   </CardBody>
@@ -1415,8 +1605,13 @@ function NewPitchContent() {
                   radius="full"
                   isDisabled={isGeneratingStyleBrief || !creativeBrief}
                   onPress={generateLandingPage}
+                  className={
+                    creativeBrief
+                      ? "border border-[#4DA6FF]/20 bg-[#4DA6FF] text-[#0A0F1A] shadow-[0_12px_30px_rgba(77,166,255,0.24)]"
+                      : "border border-slate-200 bg-slate-100 text-slate-400 shadow-none data-[disabled=true]:border-slate-200 data-[disabled=true]:bg-slate-100 data-[disabled=true]:text-slate-400"
+                  }
                 >
-                  generate landing page
+                  generate landing page · {formatCredits(LANDING_PAGE_CREDIT_COST)} credits
                 </PitchButton>
               </div>
             </div>

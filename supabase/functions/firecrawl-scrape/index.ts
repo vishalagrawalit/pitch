@@ -12,6 +12,23 @@ type ScrapeRequest = {
   };
 };
 
+function extractImageUrlsFromHtml(html: string, origin: string) {
+  const matches = Array.from(html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi));
+  const urls = matches
+    .map((match) => match[1]?.trim())
+    .filter(Boolean)
+    .map((value) => {
+      try {
+        return new URL(value!, origin).toString();
+      } catch {
+        return null;
+      }
+    })
+    .filter((value): value is string => Boolean(value));
+
+  return Array.from(new Set(urls)).slice(0, 12);
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -58,19 +75,37 @@ Deno.serve(async (request) => {
 
     const data = payload.data ?? {};
     const branding = data.branding ?? {};
+    const metadata = data.metadata ?? {};
+    const imageUrls = extractImageUrlsFromHtml(data.html ?? "", url);
+    const metadataImages = [
+      branding.logo ?? null,
+      branding.favicon ?? null,
+      metadata.ogImage ?? null,
+      metadata.twitterImage ?? null,
+    ]
+      .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+      .map((value) => {
+        try {
+          return new URL(value, url).toString();
+        } catch {
+          return value;
+        }
+      });
+    const images = Array.from(new Set([...metadataImages, ...imageUrls])).slice(0, 12);
 
     return jsonResponse({
       success: true,
       url,
       markdown: data.markdown ?? "",
       html: data.html ?? "",
-      metadata: data.metadata ?? {},
+      metadata,
       links: data.links ?? [],
+      images,
       screenshot: data.screenshot ?? null,
       branding: {
         colors: branding.colors ?? [],
-        logo: branding.logo ?? data.metadata?.ogImage ?? null,
-        favicon: branding.favicon ?? data.metadata?.favicon ?? null,
+        logo: branding.logo ?? metadata.ogImage ?? null,
+        favicon: branding.favicon ?? metadata.favicon ?? null,
       },
       raw: data,
     });

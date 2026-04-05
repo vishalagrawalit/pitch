@@ -6,7 +6,17 @@ import { Toaster } from "sonner";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+import { AuthSessionProvider } from "@/components/auth-session-provider";
+import { CreditsProvider } from "@/components/credits-provider";
+import type { AuthSnapshot } from "@/lib/auth/shared";
+
+export function Providers({
+  children,
+  initialAuthSnapshot,
+}: {
+  children: React.ReactNode;
+  initialAuthSnapshot: AuthSnapshot;
+}) {
   const router = useRouter();
   const [queryClient] = useState(
     () =>
@@ -22,10 +32,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <HeroUIProvider navigate={router.push}>
-        {children}
-        <Toaster richColors position="top-right" />
-      </HeroUIProvider>
+      <AuthSessionProvider initialAuthSnapshot={initialAuthSnapshot}>
+        <HeroUIProvider navigate={router.push}>
+          <CreditsProvider>
+            {children}
+            <Toaster richColors position="top-right" />
+          </CreditsProvider>
+        </HeroUIProvider>
+      </AuthSessionProvider>
     </QueryClientProvider>
   );
 }

@@ -16,7 +16,12 @@ export async function createSupabaseServerClient() {
       },
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
+          try {
+            cookieStore.set(name, value, options);
+          } catch {
+            // Server Components can read auth cookies here, but only middleware / route handlers
+            // are allowed to persist refreshed cookies back to the browser.
+          }
         });
       },
     },

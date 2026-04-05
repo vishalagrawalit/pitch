@@ -7,7 +7,7 @@ export function SiteNavbar() {
   return (
     <header className="sticky top-3 z-40 px-4 md:px-6">
       <div className="mx-auto flex max-w-5xl items-center justify-between rounded-full border border-white/85 bg-white/78 px-3 py-2 shadow-[0_14px_40px_rgba(148,163,184,0.12)] backdrop-blur-2xl md:px-5">
-        <Link href="/" className="flex min-w-0 items-center gap-3">
+        <Link href="/pitch" className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-sm uppercase tracking-[0.28em] text-slate-950">
             p
           </div>

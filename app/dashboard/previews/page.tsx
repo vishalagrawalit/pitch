@@ -10,6 +10,7 @@ import { SetupWarning } from "@/components/setup-warning";
 import { PitchButton } from "@/components/ui/button";
 import { PitchTextField } from "@/components/ui/fields";
 import { PitchCard } from "@/components/ui/pitch-card";
+import { getBrowserSessionUser } from "@/lib/auth/client";
 import { canTransitionLeadStatus, type SavedLead } from "@/lib/leads";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -29,10 +30,7 @@ export default function PreviewsPage() {
 
     async function load() {
       setIsLoading(true);
-
-      const {
-        data: { user },
-      } = await client.auth.getUser();
+      const user = await getBrowserSessionUser(client);
 
       if (!user) {
         setLeads([]);

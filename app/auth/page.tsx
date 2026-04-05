@@ -172,13 +172,13 @@ export default function AuthPage() {
           <div className="relative z-10 mx-auto flex min-h-full max-w-[760px] flex-col">
             <header className="flex items-center justify-between py-4">
               <Link
-                href="/"
+                href="/pitch"
                 className="text-[0.72rem] uppercase tracking-[0.32em] text-[rgba(10,15,26,0.7)] transition-colors hover:text-[rgba(10,15,26,0.95)]"
               >
                 Pitch
               </Link>
               <div className="hidden items-center gap-6 text-[0.72rem] uppercase tracking-[0.28em] text-[rgba(10,15,26,0.56)] md:flex">
-                <Link href="/" className="transition-colors hover:text-[rgba(10,15,26,0.95)]">
+                <Link href="/pitch" className="transition-colors hover:text-[rgba(10,15,26,0.95)]">
                   home
                 </Link>
                 <Link

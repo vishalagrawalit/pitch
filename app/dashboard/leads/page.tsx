@@ -8,8 +8,6 @@ import {
   CardBody,
   Chip,
   Skeleton,
-  Tab,
-  Tabs,
 } from "@heroui/react";
 import { toast } from "sonner";
 
@@ -54,6 +52,8 @@ export default function LeadsPage() {
   const [searchResults, setSearchResults] = useState<SerpAPILead[]>([]);
   const [savedUrls, setSavedUrls] = useState<Set<string>>(new Set());
   const [leadNotes, setLeadNotes] = useState<Record<string, string>>({});
+  const [activeSaveKey, setActiveSaveKey] = useState<string | null>(null);
+  const [activeCreateKey, setActiveCreateKey] = useState<string | null>(null);
   const [isSearching, startSearch] = useTransition();
   const [isCreatingPitch, startCreatePitch] = useTransition();
   const {
@@ -86,8 +86,10 @@ export default function LeadsPage() {
     [searchResults],
   );
 
-  function getLeadKey(lead: Pick<SerpAPILead, "business_name" | "google_maps_url">) {
-    return `${lead.business_name}::${lead.google_maps_url ?? "no-maps-url"}`;
+  function getLeadKey(
+    lead: Pick<SerpAPILead, "business_name" | "google_maps_url" | "website_url">,
+  ) {
+    return `${lead.business_name}::${lead.website_url ?? "no-website"}::${lead.google_maps_url ?? "no-maps-url"}`;
   }
 
   function buildMapsSeedText(lead: SerpAPILead, notes: string) {
@@ -136,9 +138,16 @@ export default function LeadsPage() {
   }
 
   async function handleSaveLead(lead: SerpAPILead) {
-    await saveLead({ lead, sourceQuery: query.trim() });
-    if (lead.website_url) {
-      setSavedUrls((current) => new Set([...current, lead.website_url!]));
+    const leadKey = getLeadKey(lead);
+    setActiveSaveKey(leadKey);
+
+    try {
+      await saveLead({ lead, sourceQuery: query.trim() });
+      if (lead.website_url) {
+        setSavedUrls((current) => new Set([...current, lead.website_url!]));
+      }
+    } finally {
+      setActiveSaveKey((current) => (current === leadKey ? null : current));
     }
   }
 
@@ -183,20 +192,51 @@ export default function LeadsPage() {
   }
 
   async function handleCreatePitchFromSearch(lead: SerpAPILead) {
+    const leadKey = getLeadKey(lead);
+    setActiveCreateKey(leadKey);
+
+    try {
     const notes = leadNotes[getLeadKey(lead)] ?? "";
 
-    if (!lead.website_url) {
+      if (!lead.website_url) {
+        const existingLead = savedLeads.find(
+          (savedLead) =>
+            !savedLead.website_url &&
+            savedLead.business_name.toLowerCase() === lead.business_name.toLowerCase(),
+        );
+
+        if (existingLead) {
+          routeToPitchFromMaps(existingLead, {
+            sourceText: buildMapsSeedText(lead, notes),
+            googleMapsUrl: lead.google_maps_url,
+          });
+          return;
+        }
+
+        const createdLead = await saveLead({
+          lead,
+          sourceQuery: query.trim(),
+        });
+
+        routeToPitchFromMaps(
+          {
+            id: createdLead.id,
+            business_name: createdLead.business_name,
+          },
+          {
+            sourceText: buildMapsSeedText(lead, notes),
+            googleMapsUrl: lead.google_maps_url,
+          },
+        );
+        return;
+      }
+
       const existingLead = savedLeads.find(
-        (savedLead) =>
-          !savedLead.website_url &&
-          savedLead.business_name.toLowerCase() === lead.business_name.toLowerCase(),
+        (savedLead) => savedLead.website_url && savedLead.website_url === lead.website_url,
       );
 
       if (existingLead) {
-        routeToPitchFromMaps(existingLead, {
-          sourceText: buildMapsSeedText(lead, notes),
-          googleMapsUrl: lead.google_maps_url,
-        });
+        routeToPitch(existingLead);
         return;
       }
 
@@ -205,38 +245,14 @@ export default function LeadsPage() {
         sourceQuery: query.trim(),
       });
 
-      routeToPitchFromMaps(
-        {
-          id: createdLead.id,
-          business_name: createdLead.business_name,
-        },
-        {
-          sourceText: buildMapsSeedText(lead, notes),
-          googleMapsUrl: lead.google_maps_url,
-        },
-      );
-      return;
+      routeToPitch({
+        id: createdLead.id,
+        business_name: createdLead.business_name,
+        website_url: createdLead.website_url,
+      });
+    } finally {
+      setActiveCreateKey((current) => (current === leadKey ? null : current));
     }
-
-    const existingLead = savedLeads.find(
-      (savedLead) => savedLead.website_url && savedLead.website_url === lead.website_url,
-    );
-
-    if (existingLead) {
-      routeToPitch(existingLead);
-      return;
-    }
-
-    const createdLead = await saveLead({
-      lead,
-      sourceQuery: query.trim(),
-    });
-
-    routeToPitch({
-      id: createdLead.id,
-      business_name: createdLead.business_name,
-      website_url: createdLead.website_url,
-    });
   }
 
   async function handleDeleteLead(leadId: string) {
@@ -271,25 +287,33 @@ export default function LeadsPage() {
             ) : null}
           </div>
 
-          <Tabs
-            selectedKey={tab}
-            onSelectionChange={(key) => setTab(String(key))}
-            color="primary"
-            variant="underlined"
-          >
-            <Tab key="search" title="search" />
-            <Tab
-              key="saved"
-              title={
-                <div className="flex items-center gap-2">
-                  <span>my leads</span>
-                  <Chip size="sm" variant="flat">
-                    {savedLeads.length}
-                  </Chip>
-                </div>
-              }
-            />
-          </Tabs>
+          <div className="inline-flex w-full max-w-fit items-center gap-2 rounded-full border border-white/75 bg-white/74 p-2 shadow-[0_14px_34px_rgba(148,163,184,0.12)] backdrop-blur-2xl">
+            <button
+              type="button"
+              onClick={() => setTab("search")}
+              className={`inline-flex items-center rounded-full px-6 py-3 text-[1.05rem] font-medium tracking-[-0.03em] transition ${
+                tab === "search"
+                  ? "bg-[#4DA6FF] text-[#0A0F1A] shadow-[0_14px_30px_rgba(77,166,255,0.22)]"
+                  : "text-[rgba(10,15,26,0.68)] hover:bg-white/78 hover:text-[#0A0F1A]"
+              }`}
+              aria-pressed={tab === "search"}
+            >
+              search
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("saved")}
+              className={`inline-flex items-center gap-3 rounded-full px-6 py-3 text-[1.05rem] font-medium tracking-[-0.03em] transition ${
+                tab === "saved"
+                  ? "bg-[#4DA6FF] text-[#0A0F1A] shadow-[0_14px_30px_rgba(77,166,255,0.22)]"
+                  : "text-[rgba(10,15,26,0.68)] hover:bg-white/78 hover:text-[#0A0F1A]"
+              }`}
+              aria-pressed={tab === "saved"}
+            >
+              <span>my leads</span>
+            </button>
+          </div>
 
           {tab === "search" ? (
             <div className="space-y-6">
@@ -354,8 +378,8 @@ export default function LeadsPage() {
                               isSaved={Boolean(lead.website_url && savedUrls.has(lead.website_url))}
                               onSave={() => handleSaveLead(lead)}
                               onCreatePitch={() => handleCreatePitchFromSearch(lead)}
-                              isSaving={isSaving}
-                              isCreatingPitch={isCreatingPitch}
+                              isSaving={activeSaveKey === getLeadKey(lead)}
+                              isCreatingPitch={activeCreateKey === getLeadKey(lead)}
                             />
                           </motion.div>
                         ))}
@@ -402,8 +426,8 @@ export default function LeadsPage() {
                                 onNotesChange={(value) =>
                                   setLeadNotes((current) => ({ ...current, [key]: value }))
                                 }
-                                isSaving={isSaving}
-                                isCreatingPitch={isCreatingPitch}
+                                isSaving={activeSaveKey === key}
+                                isCreatingPitch={activeCreateKey === key}
                               />
                             </motion.div>
                           );

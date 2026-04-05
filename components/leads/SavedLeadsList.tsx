@@ -72,6 +72,7 @@ export function SavedLeadsList({
             status={lead.status}
             updatedAt={lead.updated_at ?? lead.created_at}
             locationText={lead.city || lead.address}
+            mapsHref={lead.google_maps_url ?? null}
             createPitchHref={`/dashboard/new?leadId=${lead.id}&company=${encodeURIComponent(lead.business_name)}&website=${encodeURIComponent(lead.website_url ?? "")}`}
             openHref={lead.preview_id ? `/manage/${lead.preview_id}` : undefined}
             viewHref={lead.preview?.slug ? `/${lead.preview.slug}` : undefined}
